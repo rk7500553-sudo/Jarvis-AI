@@ -393,7 +393,8 @@ class MainActivity : Activity(), TextToSpeech.OnInitListener {
         val options = arrayOf(
             "My Memory", "Search the Web", "Ask about a PDF", "Camera AI",
             "Quick Notes", "Set an Alarm / Reminder", "Open Maps", "Open YouTube",
-            "Weather", "Open Calendar", "Open Calculator"
+            "Weather", "Open Calendar", "Open Calculator", "Read Notifications",
+            "WhatsApp Quick Message", "Phone Settings"
         )
         AlertDialog.Builder(this).setTitle("Jarvis Tools")
             .setItems(options) { _, which ->
@@ -409,7 +410,111 @@ class MainActivity : Activity(), TextToSpeech.OnInitListener {
                     8 -> openWeather()
                     9 -> openCalendar()
                     10 -> openCalculator()
+                    11 -> showRecentNotifications()
+                    12 -> composeWhatsAppMessage()
+                    13 -> showPhoneSettings()
                 }
+            }.setNegativeButton("CLOSE", null).show()
+    }
+
+
+    private fun hasNotificationAccess(): Boolean {
+        val component = android.content.ComponentName(this, JarvisNotificationListener::class.java)
+        val enabled = android.provider.Settings.Secure.getString(
+            contentResolver, "enabled_notification_listeners"
+        ).orEmpty()
+        return enabled.split(":").any { it.equals(component.flattenToString(), true) }
+    }
+
+    private fun showRecentNotifications() {
+        if (!hasNotificationAccess()) {
+            AlertDialog.Builder(this)
+                .setTitle("Enable Notification Access")
+                .setMessage("Jarvis-কে আপনার ফোনের notification পড়তে দিতে Notification Access চালু করুন। তথ্য শুধু এই ফোনে থাকবে।")
+                .setPositiveButton("OPEN SETTINGS") { _, _ ->
+                    startActivity(Intent("android.settings.ACTION_NOTIFICATION_LISTENER_SETTINGS"))
+                }
+                .setNegativeButton("CANCEL", null).show()
+            return
+        }
+        val items = try {
+            val raw = getSharedPreferences("jarvis_notifications", MODE_PRIVATE)
+                .getString("recent", "[]")
+            org.json.JSONArray(raw)
+        } catch (_: Exception) { org.json.JSONArray() }
+        if (items.length() == 0) {
+            AlertDialog.Builder(this).setTitle("Recent Notifications")
+                .setMessage("এখনো কোনো notification পাওয়া যায়নি। নতুন notification এলে এখানে দেখা যাবে।")
+                .setPositiveButton("OK", null).show()
+            return
+        }
+        val lines = ArrayList<String>()
+        for (i in items.length() - 1 downTo 0) {
+            val item = items.optJSONObject(i) ?: continue
+            val app = item.optString("app", "App")
+            val title = item.optString("title", "")
+            val body = item.optString("text", "")
+            lines.add("[$app] $title" + if (body.isBlank()) "" else "\n$body")
+        }
+        AlertDialog.Builder(this).setTitle("Recent Notifications")
+            .setItems(lines.toTypedArray(), null)
+            .setPositiveButton("CLOSE", null).show()
+    }
+
+    private fun composeWhatsAppMessage() {
+        val box = LinearLayout(this).apply {
+            orientation = LinearLayout.VERTICAL
+            setPadding(dp(20), dp(8), dp(20), 0)
+        }
+        val number = EditText(this).apply {
+            hint = "Phone number with country code (optional)"
+            inputType = android.text.InputType.TYPE_CLASS_PHONE
+        }
+        val message = EditText(this).apply {
+            hint = "Write your WhatsApp message"
+            minLines = 3
+            maxLines = 6
+        }
+        box.addView(number)
+        box.addView(message)
+        AlertDialog.Builder(this).setTitle("WhatsApp Quick Message")
+            .setView(box)
+            .setPositiveButton("OPEN WHATSAPP") { _, _ ->
+                val text = message.text.toString().trim()
+                if (text.isBlank()) {
+                    Toast.makeText(this, "আগে message লিখুন", Toast.LENGTH_SHORT).show()
+                    return@setPositiveButton
+                }
+                val phone = number.text.toString().filter { it.isDigit() || it == '+' }
+                try {
+                    val uri = if (phone.isBlank()) {
+                        android.net.Uri.parse("https://wa.me/?text=" + android.net.Uri.encode(text))
+                    } else {
+                        android.net.Uri.parse("https://wa.me/" + phone.replace("+", "") + "?text=" + android.net.Uri.encode(text))
+                    }
+                    startActivity(Intent(Intent.ACTION_VIEW, uri))
+                } catch (_: Exception) {
+                    val share = Intent(Intent.ACTION_SEND).apply {
+                        type = "text/plain"
+                        putExtra(Intent.EXTRA_TEXT, text)
+                    }
+                    startActivity(Intent.createChooser(share, "Share message"))
+                }
+            }
+            .setNegativeButton("CANCEL", null).show()
+    }
+
+    private fun showPhoneSettings() {
+        val options = arrayOf("Wi-Fi", "Bluetooth", "All system settings")
+        AlertDialog.Builder(this).setTitle("Phone Settings")
+            .setItems(options) { _, which ->
+                val action = when (which) {
+                    0 -> android.provider.Settings.ACTION_WIFI_SETTINGS
+                    1 -> android.provider.Settings.ACTION_BLUETOOTH_SETTINGS
+                    else -> android.provider.Settings.ACTION_SETTINGS
+                }
+                try { startActivity(Intent(action)) }
+                catch (_: Exception) { startActivity(Intent(android.provider.Settings.ACTION_SETTINGS)) }
             }.setNegativeButton("CLOSE", null).show()
     }
 
