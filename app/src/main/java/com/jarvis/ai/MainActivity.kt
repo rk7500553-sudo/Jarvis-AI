@@ -153,6 +153,21 @@ class MainActivity : Activity(), TextToSpeech.OnInitListener {
         langParams.topMargin = dp(13)
         root.addView(languageRow, langParams)
 
+        val quickTools = LinearLayout(this).apply {
+            orientation = LinearLayout.HORIZONTAL
+            gravity = Gravity.CENTER_VERTICAL
+        }
+        quickTools.addView(actionChip("WEB", "⌕") { launchWebSearch() })
+        quickTools.addView(space(7))
+        quickTools.addView(actionChip("PDF", "▤") { openPdfPicker() })
+        quickTools.addView(space(7))
+        quickTools.addView(actionChip("CAMERA", "◎") { openCamera() })
+        quickTools.addView(space(7))
+        quickTools.addView(actionChip("NOTES", "✎") { showNotesDialog() })
+        val quickParams = LinearLayout.LayoutParams(-1, -2)
+        quickParams.topMargin = dp(12)
+        root.addView(quickTools, quickParams)
+
         scroll = ScrollView(this).apply {
             isFillViewport = true
             clipToPadding = false
