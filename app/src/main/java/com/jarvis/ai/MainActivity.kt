@@ -475,7 +475,10 @@ class MainActivity : Activity(), TextToSpeech.OnInitListener {
                     if (spokenText.isNotBlank()) {
                         input.setText(spokenText)
                         input.setSelection(input.text.length)
-                        finishSending()
+                        busy = false
+                        sendButton.isEnabled = true
+                        sendButton.alpha = 1f
+                        statusText.text = "Ready to assist you"
                         sendMessage()
                     } else {
                         finishSending()
