@@ -86,214 +86,277 @@ class MainActivity : Activity(), TextToSpeech.OnInitListener {
     }
 
     private fun buildInterface() {
+        chat = LinearLayout(this).apply { orientation = LinearLayout.VERTICAL }
         val root = LinearLayout(this).apply {
             orientation = LinearLayout.VERTICAL
-            setPadding(dp(18), dp(16), dp(18), dp(14))
-            background = gradient(bg, Color.rgb(19, 18, 43), 0)
+            setPadding(dp(18), dp(14), dp(18), dp(8))
+            background = gradient(Color.rgb(5, 10, 28), Color.rgb(12, 20, 48), 0)
         }
-
-        val header = LinearLayout(this).apply {
-            orientation = LinearLayout.HORIZONTAL
-            gravity = Gravity.CENTER_VERTICAL
-        }
+        val header = LinearLayout(this).apply { orientation = LinearLayout.HORIZONTAL; gravity = Gravity.CENTER_VERTICAL }
         val brand = LinearLayout(this).apply { orientation = LinearLayout.VERTICAL }
         brand.addView(TextView(this).apply {
-            text = "JARVIS"; textSize = 25f; typeface = Typeface.DEFAULT_BOLD
-            setTextColor(cyan); letterSpacing = 0.14f
+            text = "J A R V I S"; textSize = 19f; typeface = Typeface.DEFAULT_BOLD
+            setTextColor(Color.rgb(120, 220, 255)); letterSpacing = 0.18f
         })
         brand.addView(TextView(this).apply {
-            text = "PERSONAL AI  •  PREMIUM EDITION"; textSize = 9f; letterSpacing = 0.12f
-            setTextColor(muted)
+            text = "PERSONAL AI COMPANION"; textSize = 8f; letterSpacing = 0.18f
+            setTextColor(Color.rgb(129, 157, 196))
         })
         header.addView(brand, LinearLayout.LayoutParams(0, -2, 1f))
-        header.addView(actionChip("TOOLS", "✧") { showToolsDialog() })
-        header.addView(space(6))
         header.addView(actionChip("HISTORY", "◷") { showHistoryDialog() })
-        header.addView(space(6))
-        header.addView(actionChip("NEW", "+") { startNewChat() })
+        header.addView(space(8))
+        header.addView(actionChip("⚙", "") { showApiKeyDialog() })
         root.addView(header)
 
-        val statusCard = LinearLayout(this).apply {
-            orientation = LinearLayout.HORIZONTAL
-            gravity = Gravity.CENTER_VERTICAL
-            setPadding(dp(14), dp(12), dp(14), dp(12))
-            background = gradient(Color.rgb(30, 27, 62), Color.rgb(19, 25, 48), 18)
+        val status = LinearLayout(this).apply {
+            orientation = LinearLayout.HORIZONTAL; gravity = Gravity.CENTER_VERTICAL
+            setPadding(dp(12), dp(9), dp(12), dp(9))
+            background = rounded(Color.rgb(13, 33, 59), 18, Color.rgb(32, 105, 145), 1)
+        }
+        status.addView(TextView(this).apply { text = "●"; textSize = 10f; setTextColor(Color.rgb(71, 239, 190)) })
+        status.addView(TextView(this).apply {
+            text = "  JARVIS ONLINE"; textSize = 10f; typeface = Typeface.DEFAULT_BOLD
+            setTextColor(Color.rgb(184, 222, 247))
+        })
+        status.addView(View(this), LinearLayout.LayoutParams(0, 1, 1f))
+        status.addView(TextView(this).apply {
+            text = if (conversationMode) "VOICE MODE ON" else "READY"
+            textSize = 9f; setTextColor(Color.rgb(115, 180, 215))
+        })
+        val sp = LinearLayout.LayoutParams(-1, -2); sp.topMargin = dp(14); root.addView(status, sp)
+
+        val content = ScrollView(this).apply { clipToPadding = false; setPadding(0, dp(8), 0, dp(12)) }
+        val column = LinearLayout(this).apply { orientation = LinearLayout.VERTICAL }
+        column.addView(TextView(this).apply {
+            text = "YOUR PERSONAL AI"; textSize = 10f; letterSpacing = 0.16f
+            typeface = Typeface.DEFAULT_BOLD; setTextColor(Color.rgb(91, 207, 255))
+            setPadding(dp(2), dp(14), 0, dp(4))
+        })
+        column.addView(TextView(this).apply {
+            text = "Hello, Boss"; textSize = 27f; typeface = Typeface.DEFAULT_BOLD
+            setTextColor(Color.WHITE)
+        })
+        column.addView(TextView(this).apply {
+            text = "Your world, one command away."; textSize = 12f
+            setTextColor(Color.rgb(129, 157, 196)); setPadding(0, dp(3), 0, dp(4))
+        })
+
+        val hero = LinearLayout(this).apply {
+            orientation = LinearLayout.VERTICAL; gravity = Gravity.CENTER
+            setPadding(dp(16), dp(18), dp(16), dp(18))
+            background = GradientDrawable(GradientDrawable.Orientation.TL_BR,
+                intArrayOf(Color.rgb(8, 68, 112), Color.rgb(21, 39, 92), Color.rgb(49, 27, 91))
+            ).apply { cornerRadius = dp(28).toFloat(); setStroke(dp(1), Color.rgb(45, 123, 178)) }
+            elevation = dp(5).toFloat()
         }
         val orb = TextView(this).apply {
-            text = "✧"; textSize = 21f; gravity = Gravity.CENTER
-            setTextColor(cyan); background = rounded(Color.rgb(65, 52, 112), 30)
+            text = "✦"; textSize = 55f; gravity = Gravity.CENTER; setTextColor(Color.WHITE)
+            background = GradientDrawable(GradientDrawable.Orientation.TL_BR,
+                intArrayOf(Color.rgb(28, 224, 255), Color.rgb(71, 103, 255), Color.rgb(210, 83, 255))
+            ).apply { shape = GradientDrawable.OVAL; setStroke(dp(3), Color.rgb(145, 225, 255)) }
+            elevation = dp(12).toFloat()
         }
-        statusCard.addView(orb, LinearLayout.LayoutParams(dp(36), dp(36)))
-        val statusColumn = LinearLayout(this).apply {
-            orientation = LinearLayout.VERTICAL; setPadding(dp(10), 0, 0, 0)
-        }
-        statusColumn.addView(TextView(this).apply {
-            text = "JARVIS ONLINE"; textSize = 12f; typeface = Typeface.DEFAULT_BOLD
-            setTextColor(white)
+        hero.addView(orb, LinearLayout.LayoutParams(dp(116), dp(116)))
+        companionOrb = orb
+        hero.addView(TextView(this).apply {
+            text = (prefs.getString("assistant_display_name", "JARVIS") ?: "JARVIS").uppercase()
+            textSize = 17f; typeface = Typeface.DEFAULT_BOLD; letterSpacing = 0.2f
+            setTextColor(Color.WHITE); gravity = Gravity.CENTER; setPadding(0, dp(8), 0, dp(3))
         })
         statusText = TextView(this).apply {
-            text = "Ready to assist you"; textSize = 11f; setTextColor(muted)
+            text = if (isRecording) "Listening to you…" else "Always here when you need me"
+            textSize = 11f; setTextColor(Color.rgb(166, 210, 240)); gravity = Gravity.CENTER
         }
-        statusColumn.addView(statusText)
-        statusCard.addView(statusColumn, LinearLayout.LayoutParams(0, -2, 1f))
-        statusCard.addView(actionChip("⚙", "") { showApiKeyDialog() })
-        val statusParams = LinearLayout.LayoutParams(-1, -2)
-        statusParams.topMargin = dp(16)
-        root.addView(statusCard, statusParams)
+        hero.addView(statusText)
+        val talk = TextView(this).apply {
+            text = "◉     TALK TO JARVIS"; textSize = 12f; typeface = Typeface.DEFAULT_BOLD
+            gravity = Gravity.CENTER; setTextColor(Color.rgb(5, 20, 42))
+            setPadding(dp(22), dp(13), dp(22), dp(13))
+            background = GradientDrawable(GradientDrawable.Orientation.LEFT_RIGHT,
+                intArrayOf(Color.rgb(95, 235, 255), Color.rgb(158, 151, 255))
+            ).apply { cornerRadius = dp(24).toFloat() }
+            setOnClickListener {
+                if (!conversationMode) { conversationMode = true; prefs.edit().putBoolean("conversation_mode", true).apply() }
+                showChatScreen(); startListening()
+            }
+        }
+        val tp = LinearLayout.LayoutParams(-2, -2); tp.topMargin = dp(16); hero.addView(talk, tp)
+        val hp = LinearLayout.LayoutParams(-1, -2); hp.topMargin = dp(14); column.addView(hero, hp)
 
-        // Companion-style hero panel inspired by the supplied reference videos.
-        val companionCard = LinearLayout(this).apply {
-            orientation = LinearLayout.HORIZONTAL
-            gravity = Gravity.CENTER_VERTICAL
-            setPadding(dp(16), dp(17), dp(16), dp(17))
-            background = gradient(Color.rgb(18, 44, 78), Color.rgb(37, 25, 68), 24)
-        }
-        companionOrb = TextView(this).apply {
-            text = "✦"
-            textSize = 34f
-            gravity = Gravity.CENTER
-            setTextColor(Color.WHITE)
-            background = GradientDrawable(
-                GradientDrawable.Orientation.TL_BR,
-                intArrayOf(Color.rgb(0, 220, 255), Color.rgb(105, 85, 255), Color.rgb(220, 80, 220))
-            ).apply {
-                shape = GradientDrawable.OVAL
-                setStroke(dp(2), Color.rgb(135, 220, 255))
-            }
-            elevation = dp(8).toFloat()
-        }
-        companionCard.addView(companionOrb, LinearLayout.LayoutParams(dp(76), dp(76)))
-        val companionInfo = LinearLayout(this).apply {
-            orientation = LinearLayout.VERTICAL
-            setPadding(dp(14), 0, 0, 0)
-        }
-        companionInfo.addView(TextView(this).apply {
-            text = "YOUR AI COMPANION"
-            textSize = 9f
-            letterSpacing = 0.16f
-            typeface = Typeface.DEFAULT_BOLD
-            setTextColor(Color.rgb(110, 225, 255))
-        })
-        companionInfo.addView(TextView(this).apply {
-            text = prefs.getString("assistant_display_name", "Jarvis") ?: "Jarvis"
-            textSize = 21f
-            typeface = Typeface.DEFAULT_BOLD
-            setTextColor(white)
-        })
-        companionInfo.addView(TextView(this).apply {
-            text = if (conversationMode) "Listening mode is ready" else "Your personal AI, always ready"
-            textSize = 10f
-            setTextColor(muted)
-        })
-        val companionActions = LinearLayout(this).apply {
-            orientation = LinearLayout.HORIZONTAL
-            gravity = Gravity.CENTER_VERTICAL
-            setPadding(0, dp(9), 0, 0)
-        }
-        companionActions.addView(actionChip("TALK NOW", "🎙") {
-            if (!conversationMode) {
-                conversationMode = true
-                prefs.edit().putBoolean("conversation_mode", true).apply()
-            }
-            startListening()
-        })
-        companionActions.addView(space(7))
-        companionActions.addView(actionChip("VOICE", "♫") { showVoiceSettingsDialog() })
-        companionInfo.addView(companionActions)
-        companionCard.addView(companionInfo, LinearLayout.LayoutParams(0, -2, 1f))
-        val companionParams = LinearLayout.LayoutParams(-1, -2)
-        companionParams.topMargin = dp(12)
-        root.addView(companionCard, companionParams)
+        column.addView(sectionHeading("QUICK ACTIONS", "Your everyday tools"))
+        val row1 = LinearLayout(this).apply { orientation = LinearLayout.HORIZONTAL }
+        row1.addView(featureTile("⌕", "Web search", "Find anything online") { launchWebSearch() }, LinearLayout.LayoutParams(0, dp(105), 1f))
+        row1.addView(space(10))
+        row1.addView(featureTile("▤", "Ask a PDF", "Understand documents") { openPdfPicker() }, LinearLayout.LayoutParams(0, dp(105), 1f))
+        val row2 = LinearLayout(this).apply { orientation = LinearLayout.HORIZONTAL }
+        row2.addView(featureTile("◎", "AI camera", "Ask what you see") { openCamera() }, LinearLayout.LayoutParams(0, dp(105), 1f))
+        row2.addView(space(10))
+        row2.addView(featureTile("✎", "Quick notes", "Save ideas instantly") { showNotesDialog() }, LinearLayout.LayoutParams(0, dp(105), 1f))
+        column.addView(row1)
+        val r2p = LinearLayout.LayoutParams(-1, -2); r2p.topMargin = dp(10); column.addView(row2, r2p)
+
+        column.addView(sectionHeading("PERSONALIZE", "Make Jarvis yours"))
+        column.addView(featureTile("♫", "Voice & language", "Choose voice, speed and language") { showVoiceSettingsDialog() })
+        content.addView(column)
+        root.addView(content, LinearLayout.LayoutParams(-1, 0, 1f))
+        addBottomNavigation(root, "home")
+        setContentView(root)
         setAssistantState(if (isRecording) "Listening…" else "Ready to assist you")
+    }
 
-        val languageRow = LinearLayout(this).apply {
-            orientation = LinearLayout.HORIZONTAL; gravity = Gravity.CENTER_VERTICAL
-        }
-        languageRow.addView(TextView(this).apply {
-            text = "LANGUAGE"; textSize = 10f; typeface = Typeface.DEFAULT_BOLD
-            setTextColor(muted)
-        }, LinearLayout.LayoutParams(0, -2, 1f))
-        languageRow.addView(languageChip("বাংলা", "bn-BD", Locale("bn", "BD")))
-        languageRow.addView(space(6))
-        languageRow.addView(languageChip("EN", "en-US", Locale.US))
-        languageRow.addView(space(6))
-        languageRow.addView(languageChip("हिन्दी", "hi-IN", Locale("hi", "IN")))
-        val langParams = LinearLayout.LayoutParams(-1, -2)
-        langParams.topMargin = dp(13)
-        root.addView(languageRow, langParams)
+    private fun sectionHeading(title: String, subtitle: String): View {
+        val box = LinearLayout(this).apply { orientation = LinearLayout.VERTICAL; setPadding(dp(2), dp(20), 0, dp(10)) }
+        box.addView(TextView(this).apply {
+            text = title; textSize = 9f; letterSpacing = 0.16f; typeface = Typeface.DEFAULT_BOLD
+            setTextColor(Color.rgb(86, 207, 255))
+        })
+        box.addView(TextView(this).apply {
+            text = subtitle; textSize = 16f; typeface = Typeface.DEFAULT_BOLD
+            setTextColor(Color.WHITE); setPadding(0, dp(3), 0, 0)
+        })
+        return box
+    }
 
-        val quickTools = LinearLayout(this).apply {
-            orientation = LinearLayout.HORIZONTAL
-            gravity = Gravity.CENTER_VERTICAL
+    private fun featureTile(icon: String, title: String, subtitle: String, action: () -> Unit): View {
+        val tile = LinearLayout(this).apply {
+            orientation = LinearLayout.VERTICAL; setPadding(dp(13), dp(12), dp(10), dp(10))
+            background = rounded(Color.rgb(15, 31, 59), 18, Color.rgb(33, 73, 116), 1)
+            isClickable = true; isFocusable = true; setOnClickListener { action() }
         }
-        quickTools.addView(actionChip("WEB", "⌕") { launchWebSearch() })
-        quickTools.addView(space(7))
-        quickTools.addView(actionChip("PDF", "▤") { openPdfPicker() })
-        quickTools.addView(space(7))
-        quickTools.addView(actionChip("CAMERA", "◎") { openCamera() })
-        quickTools.addView(space(7))
-        quickTools.addView(actionChip("NOTES", "✎") { showNotesDialog() })
-        val quickParams = LinearLayout.LayoutParams(-1, -2)
-        quickParams.topMargin = dp(12)
-        root.addView(quickTools, quickParams)
+        tile.addView(TextView(this).apply { text = icon; textSize = 23f; setTextColor(Color.rgb(91, 220, 255)) })
+        tile.addView(TextView(this).apply {
+            text = title; textSize = 12f; typeface = Typeface.DEFAULT_BOLD
+            setTextColor(Color.WHITE); setPadding(0, dp(4), 0, dp(1))
+        })
+        tile.addView(TextView(this).apply { text = subtitle; textSize = 9f; setTextColor(Color.rgb(130, 160, 195)) })
+        return tile
+    }
 
-        scroll = ScrollView(this).apply {
-            isFillViewport = true
-            clipToPadding = false
-            setPadding(0, dp(12), 0, dp(8))
+    private fun addBottomNavigation(root: LinearLayout, selected: String) {
+        val nav = LinearLayout(this).apply {
+            orientation = LinearLayout.HORIZONTAL; gravity = Gravity.CENTER
+            setPadding(dp(4), dp(8), dp(4), dp(4))
+            background = rounded(Color.rgb(9, 19, 39), 20, Color.rgb(27, 58, 92), 1)
         }
+        listOf(Triple("home", "⌂", "Home"), Triple("chat", "◉", "Chat"),
+            Triple("tools", "▦", "Tools"), Triple("profile", "♙", "Profile")).forEach { item ->
+            val active = selected == item.first
+            val tab = LinearLayout(this).apply {
+                orientation = LinearLayout.VERTICAL; gravity = Gravity.CENTER; setPadding(0, dp(5), 0, dp(5))
+                background = if (active) rounded(Color.rgb(20, 66, 99), 14) else null
+                setOnClickListener {
+                    when (item.first) { "home" -> buildInterface(); "chat" -> showChatScreen(); "tools" -> showToolsScreen(); "profile" -> showProfileScreen() }
+                }
+            }
+            tab.addView(TextView(this).apply {
+                text = item.second; textSize = 19f; gravity = Gravity.CENTER
+                setTextColor(if (active) Color.rgb(94, 224, 255) else Color.rgb(126, 153, 190))
+            })
+            tab.addView(TextView(this).apply {
+                text = item.third; textSize = 9f; gravity = Gravity.CENTER
+                setTextColor(if (active) Color.WHITE else Color.rgb(126, 153, 190))
+            })
+            nav.addView(tab, LinearLayout.LayoutParams(0, -2, 1f))
+        }
+        val p = LinearLayout.LayoutParams(-1, -2); p.topMargin = dp(8); root.addView(nav, p)
+    }
+
+    private fun showChatScreen() {
+        val root = LinearLayout(this).apply {
+            orientation = LinearLayout.VERTICAL; setPadding(dp(16), dp(14), dp(16), dp(8))
+            background = gradient(Color.rgb(5, 10, 28), Color.rgb(12, 20, 48), 0)
+        }
+        val header = LinearLayout(this).apply { orientation = LinearLayout.HORIZONTAL; gravity = Gravity.CENTER_VERTICAL }
+        header.addView(TextView(this).apply {
+            text = "‹"; textSize = 30f; setTextColor(Color.WHITE); setOnClickListener { buildInterface() }
+        })
+        val title = LinearLayout(this).apply { orientation = LinearLayout.VERTICAL; setPadding(dp(10), 0, 0, 0) }
+        title.addView(TextView(this).apply { text = "Jarvis Assistant"; textSize = 17f; typeface = Typeface.DEFAULT_BOLD; setTextColor(Color.WHITE) })
+        title.addView(TextView(this).apply { text = "Online • Ready to help"; textSize = 10f; setTextColor(Color.rgb(80, 220, 183)) })
+        header.addView(title, LinearLayout.LayoutParams(0, -2, 1f))
+        header.addView(actionChip("NEW", "+") { startNewChat(); showChatScreen() })
+        root.addView(header)
+        scroll = ScrollView(this).apply { isFillViewport = true; clipToPadding = false; setPadding(0, dp(12), 0, dp(8)) }
         chat = LinearLayout(this).apply { orientation = LinearLayout.VERTICAL }
-        scroll.addView(chat)
-        root.addView(scroll, LinearLayout.LayoutParams(-1, 0, 1f))
-
-        val modeRow = LinearLayout(this).apply {
-            orientation = LinearLayout.HORIZONTAL; gravity = Gravity.CENTER_VERTICAL
-        }
-        val modeLabel = if (conversationMode) "VOICE CONVERSATION: ON" else "VOICE CONVERSATION: OFF"
-        modeRow.addView(actionChip(modeLabel, "◉") { toggleConversationMode() }, LinearLayout.LayoutParams(0, -2, 1f))
-        modeRow.addView(space(8))
-        modeRow.addView(actionChip(if (voiceReplies) "VOICE ON" else "VOICE OFF", "♫") { toggleVoiceReplies() })
-        val modeParams = LinearLayout.LayoutParams(-1, -2)
-        modeParams.bottomMargin = dp(10)
-        root.addView(modeRow, modeParams)
-
+        scroll.addView(chat); root.addView(scroll, LinearLayout.LayoutParams(-1, 0, 1f))
         val composer = LinearLayout(this).apply {
             orientation = LinearLayout.HORIZONTAL; gravity = Gravity.CENTER_VERTICAL
             setPadding(dp(7), dp(6), dp(7), dp(6))
-            background = rounded(Color.rgb(21, 23, 43), 24, Color.rgb(73, 65, 116), 1)
+            background = rounded(Color.rgb(15, 29, 54), 24, Color.rgb(42, 95, 140), 1)
         }
         input = EditText(this).apply {
-            hint = "Ask Jarvis anything..."
-            setHintTextColor(muted); setTextColor(white); textSize = 15f
-            background = null; setPadding(dp(10), dp(9), dp(5), dp(9))
-            maxLines = 4; imeOptions = EditorInfo.IME_ACTION_SEND
-            setOnEditorActionListener { _, actionId, _ ->
-                if (actionId == EditorInfo.IME_ACTION_SEND) { sendMessage(); true } else false
-            }
+            hint = "Message Jarvis…"; setHintTextColor(Color.rgb(119, 149, 183))
+            setTextColor(Color.WHITE); textSize = 15f; background = null
+            setPadding(dp(10), dp(9), dp(5), dp(9)); maxLines = 4; imeOptions = EditorInfo.IME_ACTION_SEND
+            setOnEditorActionListener { _, id, _ -> if (id == EditorInfo.IME_ACTION_SEND) { sendMessage(); true } else false }
         }
         composer.addView(input, LinearLayout.LayoutParams(0, -2, 1f))
         voiceButton = TextView(this).apply {
-            text = "🎙"; textSize = 19f; gravity = Gravity.CENTER
-            setTextColor(cyan); background = rounded(Color.rgb(54, 47, 91), 18)
+            text = "🎙"; textSize = 19f; gravity = Gravity.CENTER; setTextColor(Color.rgb(94, 224, 255))
+            background = rounded(Color.rgb(24, 61, 91), 18)
             setOnClickListener { if (isRecording) stopAndTranscribe() else startListening() }
         }
-        composer.addView(voiceButton, LinearLayout.LayoutParams(dp(44), dp(44)))
-        composer.addView(space(7))
+        composer.addView(voiceButton, LinearLayout.LayoutParams(dp(44), dp(44))); composer.addView(space(7))
         sendButton = TextView(this).apply {
-            text = "➤"; textSize = 21f; gravity = Gravity.CENTER
-            typeface = Typeface.DEFAULT_BOLD; setTextColor(Color.BLACK)
-            background = gradient(Color.rgb(183, 157, 255), Color.rgb(111, 211, 215), 18)
+            text = "➤"; textSize = 21f; gravity = Gravity.CENTER; typeface = Typeface.DEFAULT_BOLD
+            setTextColor(Color.rgb(5, 20, 42)); background = gradient(Color.rgb(95, 235, 255), Color.rgb(158, 151, 255), 18)
             setOnClickListener { sendMessage() }
         }
-        composer.addView(sendButton, LinearLayout.LayoutParams(dp(46), dp(44)))
-        root.addView(composer)
-        root.addView(TextView(this).apply {
-            text = "JARVIS AI CAN MAKE MISTAKES  •  CHECK IMPORTANT INFORMATION"
-            textSize = 9f; gravity = Gravity.CENTER; setTextColor(Color.rgb(91, 119, 143))
-        }, LinearLayout.LayoutParams(-1, dp(24)))
-        setContentView(root)
-        renderTranscript()
+        composer.addView(sendButton, LinearLayout.LayoutParams(dp(46), dp(44))); root.addView(composer)
+        addBottomNavigation(root, "chat"); setContentView(root); renderTranscript()
     }
+
+    private fun showToolsScreen() {
+        val root = LinearLayout(this).apply {
+            orientation = LinearLayout.VERTICAL; setPadding(dp(18), dp(14), dp(18), dp(8))
+            background = gradient(Color.rgb(5, 10, 28), Color.rgb(12, 20, 48), 0)
+        }
+        root.addView(TextView(this).apply { text = "Explore tools"; textSize = 25f; typeface = Typeface.DEFAULT_BOLD; setTextColor(Color.WHITE) })
+        root.addView(TextView(this).apply { text = "Everything you need, neatly organized."; textSize = 11f; setTextColor(Color.rgb(129, 157, 196)); setPadding(0, dp(4), 0, dp(10)) })
+        val sc = ScrollView(this); val list = LinearLayout(this).apply { orientation = LinearLayout.VERTICAL }
+        list.addView(sectionHeading("AI & PRODUCTIVITY", "Work smarter"))
+        list.addView(featureTile("⌕", "Web search", "Search the web with Jarvis") { launchWebSearch() })
+        list.addView(space(8)); list.addView(featureTile("▤", "PDF analyzer", "Ask questions about a document") { openPdfPicker() })
+        list.addView(space(8)); list.addView(featureTile("◎", "AI camera", "Understand images around you") { openCamera() })
+        list.addView(space(8)); list.addView(featureTile("✎", "Quick notes", "Create and manage notes") { showNotesDialog() })
+        list.addView(sectionHeading("PHONE & DAILY LIFE", "Your phone, connected"))
+        list.addView(featureTile("◷", "Alarms, Maps, YouTube", "Open daily tools and services") { showToolsDialog() })
+        list.addView(space(8)); list.addView(featureTile("▣", "Calendar & calculator", "Daily utilities") { showToolsDialog() })
+        sc.addView(list); root.addView(sc, LinearLayout.LayoutParams(-1, 0, 1f))
+        addBottomNavigation(root, "tools"); setContentView(root)
+    }
+
+    private fun showProfileScreen() {
+        val root = LinearLayout(this).apply {
+            orientation = LinearLayout.VERTICAL; setPadding(dp(18), dp(18), dp(18), dp(8))
+            background = gradient(Color.rgb(5, 10, 28), Color.rgb(12, 20, 48), 0)
+        }
+        root.addView(TextView(this).apply { text = "Your assistant"; textSize = 25f; typeface = Typeface.DEFAULT_BOLD; setTextColor(Color.WHITE) })
+        root.addView(TextView(this).apply { text = "Personalize the way Jarvis works for you."; textSize = 11f; setTextColor(Color.rgb(129, 157, 196)); setPadding(0, dp(4), 0, dp(16)) })
+        root.addView(featureTile("♫", "Voice settings", "Choose voice and speech speed") { showVoiceSettingsDialog() })
+        root.addView(space(8))
+        root.addView(featureTile("文", "Language", "বাংলা • English • हिन्दी") { showLanguageDialog() })
+        root.addView(space(8))
+        root.addView(featureTile("⌘", "Gemini API key", "Connect your own API key") { showApiKeyDialog() })
+        root.addView(space(8))
+        root.addView(featureTile("◉", "Voice conversation", if (conversationMode) "Enabled" else "Disabled") { toggleConversationMode(); showProfileScreen() })
+        root.addView(space(8))
+        root.addView(featureTile("◖", "Voice replies", if (voiceReplies) "Enabled" else "Disabled") { toggleVoiceReplies(); showProfileScreen() })
+        addBottomNavigation(root, "profile"); setContentView(root)
+    }
+
+    private fun showLanguageDialog() {
+        val labels = arrayOf("বাংলা", "English", "हिन्दी")
+        val codes = arrayOf("bn-BD", "en-US", "hi-IN")
+        val locales = arrayOf(Locale("bn", "BD"), Locale.US, Locale("hi", "IN"))
+        AlertDialog.Builder(this).setTitle("App language")
+            .setSingleChoiceItems(labels, codes.indexOf(languageCode).coerceAtLeast(0)) { dialog, which ->
+                languageCode = codes[which]; voiceLocale = locales[which]
+                if (ttsReady) applyTtsLanguage(voiceLocale)
+                dialog.dismiss(); showProfileScreen()
+            }.setNegativeButton("CLOSE", null).show()
+    }
+
 
     private fun dp(value: Int): Int = (value * resources.displayMetrics.density).toInt()
     private fun space(width: Int): View = View(this).apply { layoutParams = LinearLayout.LayoutParams(dp(width), 1) }
