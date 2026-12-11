@@ -137,6 +137,70 @@ class MainActivity : Activity(), TextToSpeech.OnInitListener {
         statusParams.topMargin = dp(16)
         root.addView(statusCard, statusParams)
 
+        // Companion-style hero panel inspired by the supplied reference videos.
+        val companionCard = LinearLayout(this).apply {
+            orientation = LinearLayout.HORIZONTAL
+            gravity = Gravity.CENTER_VERTICAL
+            setPadding(dp(16), dp(17), dp(16), dp(17))
+            background = gradient(Color.rgb(18, 44, 78), Color.rgb(37, 25, 68), 24)
+        }
+        val avatarOrb = TextView(this).apply {
+            text = "✦"
+            textSize = 34f
+            gravity = Gravity.CENTER
+            setTextColor(Color.WHITE)
+            background = GradientDrawable(
+                GradientDrawable.Orientation.TL_BR,
+                intArrayOf(Color.rgb(0, 220, 255), Color.rgb(105, 85, 255), Color.rgb(220, 80, 220))
+            ).apply {
+                shape = GradientDrawable.OVAL
+                setStroke(dp(2), Color.rgb(135, 220, 255))
+            }
+            elevation = dp(8).toFloat()
+        }
+        companionCard.addView(avatarOrb, LinearLayout.LayoutParams(dp(76), dp(76)))
+        val companionInfo = LinearLayout(this).apply {
+            orientation = LinearLayout.VERTICAL
+            setPadding(dp(14), 0, 0, 0)
+        }
+        companionInfo.addView(TextView(this).apply {
+            text = "YOUR AI COMPANION"
+            textSize = 9f
+            letterSpacing = 0.16f
+            typeface = Typeface.DEFAULT_BOLD
+            setTextColor(Color.rgb(110, 225, 255))
+        })
+        companionInfo.addView(TextView(this).apply {
+            text = prefs.getString("assistant_display_name", "Jarvis") ?: "Jarvis"
+            textSize = 21f
+            typeface = Typeface.DEFAULT_BOLD
+            setTextColor(white)
+        })
+        companionInfo.addView(TextView(this).apply {
+            text = if (conversationMode) "Listening mode is ready" else "Your personal AI, always ready"
+            textSize = 10f
+            setTextColor(muted)
+        })
+        val companionActions = LinearLayout(this).apply {
+            orientation = LinearLayout.HORIZONTAL
+            gravity = Gravity.CENTER_VERTICAL
+            setPadding(0, dp(9), 0, 0)
+        }
+        companionActions.addView(actionChip("TALK NOW", "🎙") {
+            if (!conversationMode) {
+                conversationMode = true
+                prefs.edit().putBoolean("conversation_mode", true).apply()
+            }
+            startListening()
+        })
+        companionActions.addView(space(7))
+        companionActions.addView(actionChip("VOICE", "♫") { showVoiceSettingsDialog() })
+        companionInfo.addView(companionActions)
+        companionCard.addView(companionInfo, LinearLayout.LayoutParams(0, -2, 1f))
+        val companionParams = LinearLayout.LayoutParams(-1, -2)
+        companionParams.topMargin = dp(12)
+        root.addView(companionCard, companionParams)
+
         val languageRow = LinearLayout(this).apply {
             orientation = LinearLayout.HORIZONTAL; gravity = Gravity.CENTER_VERTICAL
         }
