@@ -46,6 +46,7 @@ class MainActivity : Activity(), TextToSpeech.OnInitListener {
     private var voiceReplies = true
     private var conversationMode = false
     private var busy = false
+    private val voiceFallbackRequestCode = 1107
     private val prefs by lazy { getSharedPreferences("jarvis_settings", MODE_PRIVATE) }
 
     private val bg = Color.rgb(5, 13, 27)
@@ -389,44 +390,108 @@ class MainActivity : Activity(), TextToSpeech.OnInitListener {
 
     private fun startListening() {
         if (busy) return
-        if (!SpeechRecognizer.isRecognitionAvailable(this)) {
-            Toast.makeText(this, "Speech Recognition unavailable", Toast.LENGTH_LONG).show(); return
-        }
         if (checkSelfPermission(Manifest.permission.RECORD_AUDIO) != PackageManager.PERMISSION_GRANTED) {
-            requestPermissions(arrayOf(Manifest.permission.RECORD_AUDIO), 10); return
+            requestPermissions(arrayOf(Manifest.permission.RECORD_AUDIO), 10)
+            return
         }
-        recognizer?.destroy()
-        recognizer = SpeechRecognizer.createSpeechRecognizer(this)
-        recognizer?.setRecognitionListener(object : RecognitionListener {
-            override fun onReadyForSpeech(params: Bundle?) {
-                statusText.text = "Listening…"; voiceButton.text = "●"
+
+        // Prefer the embedded SpeechRecognizer, but fall back to the system voice UI
+        // (usually provided by Google) when no RecognitionService is discoverable.
+        if (!SpeechRecognizer.isRecognitionAvailable(this)) {
+            launchVoiceFallback()
+            return
+        }
+
+        try {
+            recognizer?.destroy()
+            recognizer = SpeechRecognizer.createSpeechRecognizer(this)
+            recognizer?.setRecognitionListener(object : RecognitionListener {
+                override fun onReadyForSpeech(params: Bundle?) {
+                    statusText.text = "Listening…"
+                    voiceButton.text = "●"
+                }
+                override fun onResults(results: Bundle?) {
+                    val spoken = results?.getStringArrayList(SpeechRecognizer.RESULTS_RECOGNITION)?.firstOrNull().orEmpty()
+                    voiceButton.text = "🎙"
+                    if (spoken.isNotBlank()) {
+                        input.setText(spoken)
+                        sendMessage()
+                    } else statusText.text = "Ready to assist you"
+                }
+                override fun onError(error: Int) {
+                    voiceButton.text = "🎙"
+                    statusText.text = "Ready to assist you"
+                    // A service can disappear or fail after the availability check.
+                    if (error == SpeechRecognizer.ERROR_CLIENT ||
+                        error == SpeechRecognizer.ERROR_SERVER ||
+                        error == SpeechRecognizer.ERROR_RECOGNIZER_BUSY) {
+                        launchVoiceFallback()
+                    } else {
+                        Toast.makeText(this@MainActivity, "Voice input error ($error)", Toast.LENGTH_SHORT).show()
+                    }
+                }
+                override fun onBeginningOfSpeech() {}
+                override fun onRmsChanged(value: Float) {}
+                override fun onBufferReceived(buffer: ByteArray?) {}
+                override fun onEndOfSpeech() { voiceButton.text = "…" }
+                override fun onPartialResults(bundle: Bundle?) {}
+                override fun onEvent(type: Int, bundle: Bundle?) {}
+            })
+            val intent = Intent(RecognizerIntent.ACTION_RECOGNIZE_SPEECH).apply {
+                putExtra(RecognizerIntent.EXTRA_LANGUAGE_MODEL, RecognizerIntent.LANGUAGE_MODEL_FREE_FORM)
+                putExtra(RecognizerIntent.EXTRA_LANGUAGE, languageCode)
+                putExtra(RecognizerIntent.EXTRA_LANGUAGE_PREFERENCE, languageCode)
+                putExtra(RecognizerIntent.EXTRA_MAX_RESULTS, 1)
             }
-            override fun onResults(results: Bundle?) {
-                val spoken = results?.getStringArrayList(SpeechRecognizer.RESULTS_RECOGNITION)?.firstOrNull().orEmpty()
-                voiceButton.text = "🎙"
-                if (spoken.isNotBlank()) { input.setText(spoken); sendMessage() }
-                else statusText.text = "Ready to assist you"
+            recognizer?.startListening(intent)
+        } catch (_: Exception) {
+            recognizer?.destroy()
+            recognizer = null
+            launchVoiceFallback()
+        }
+    }
+
+    private fun launchVoiceFallback() {
+        try {
+            val intent = Intent(RecognizerIntent.ACTION_RECOGNIZE_SPEECH).apply {
+                putExtra(RecognizerIntent.EXTRA_LANGUAGE_MODEL, RecognizerIntent.LANGUAGE_MODEL_FREE_FORM)
+                putExtra(RecognizerIntent.EXTRA_LANGUAGE, languageCode)
+                putExtra(RecognizerIntent.EXTRA_LANGUAGE_PREFERENCE, languageCode)
+                putExtra(RecognizerIntent.EXTRA_MAX_RESULTS, 1)
+                putExtra(RecognizerIntent.EXTRA_PROMPT, "Speak to Jarvis")
             }
-            override fun onError(error: Int) {
-                voiceButton.text = "🎙"
-                statusText.text = "Ready to assist you"
-                if (error != SpeechRecognizer.ERROR_CLIENT) {
-                    Toast.makeText(this@MainActivity, "Voice input error ($error)", Toast.LENGTH_SHORT).show()
+            statusText.text = "Opening voice input…"
+            startActivityForResult(intent, voiceFallbackRequestCode)
+        } catch (_: Exception) {
+            statusText.text = "Ready to assist you"
+            Toast.makeText(
+                this,
+                "Voice input app not found. Update or enable Google app.",
+                Toast.LENGTH_LONG
+            ).show()
+        }
+    }
+
+    @Deprecated("Deprecated in Android API; retained for compatibility with this Activity")
+    override fun onActivityResult(requestCode: Int, resultCode: Int, data: Intent?) {
+        super.onActivityResult(requestCode, resultCode, data)
+        if (requestCode == voiceFallbackRequestCode) {
+            statusText.text = "Ready to assist you"
+            voiceButton.text = "🎙"
+            if (resultCode == RESULT_OK) {
+                val spoken = data
+                    ?.getStringArrayListExtra(RecognizerIntent.EXTRA_RESULTS)
+                    ?.firstOrNull()
+                    .orEmpty()
+                if (spoken.isNotBlank()) {
+                    input.setText(spoken)
+                    input.setSelection(input.text.length)
+                    sendMessage()
+                } else {
+                    Toast.makeText(this, "কথা বুঝতে পারিনি, আবার চেষ্টা করুন।", Toast.LENGTH_SHORT).show()
                 }
             }
-            override fun onBeginningOfSpeech() {}
-            override fun onRmsChanged(value: Float) {}
-            override fun onBufferReceived(buffer: ByteArray?) {}
-            override fun onEndOfSpeech() { voiceButton.text = "…" }
-            override fun onPartialResults(bundle: Bundle?) {}
-            override fun onEvent(type: Int, bundle: Bundle?) {}
-        })
-        val intent = Intent(RecognizerIntent.ACTION_RECOGNIZE_SPEECH).apply {
-            putExtra(RecognizerIntent.EXTRA_LANGUAGE_MODEL, RecognizerIntent.LANGUAGE_MODEL_FREE_FORM)
-            putExtra(RecognizerIntent.EXTRA_LANGUAGE, languageCode)
-            putExtra(RecognizerIntent.EXTRA_LANGUAGE_PREFERENCE, languageCode)
         }
-        recognizer?.startListening(intent)
     }
 
     private fun sendMessage() {
