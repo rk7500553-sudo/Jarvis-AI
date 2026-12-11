@@ -55,11 +55,12 @@ class MainActivity : Activity(), TextToSpeech.OnInitListener {
         private const val REQUEST_CAMERA = 2102
     }
 
-    private val bg = Color.rgb(5, 13, 27)
-    private val panel = Color.rgb(13, 29, 48)
-    private val cyan = Color.rgb(73, 213, 255)
-    private val muted = Color.rgb(145, 173, 195)
-    private val white = Color.rgb(231, 245, 255)
+    // Premium midnight-indigo palette with lavender and mint accents.
+    private val bg = Color.rgb(8, 10, 24)
+    private val panel = Color.rgb(20, 23, 43)
+    private val cyan = Color.rgb(174, 151, 255)
+    private val muted = Color.rgb(157, 166, 195)
+    private val white = Color.rgb(244, 245, 255)
 
     override fun onCreate(savedInstanceState: Bundle?) {
         super.onCreate(savedInstanceState)
@@ -83,8 +84,8 @@ class MainActivity : Activity(), TextToSpeech.OnInitListener {
     private fun buildInterface() {
         val root = LinearLayout(this).apply {
             orientation = LinearLayout.VERTICAL
-            setPadding(dp(18), dp(14), dp(18), dp(12))
-            background = gradient(bg, Color.rgb(8, 24, 42), 0)
+            setPadding(dp(18), dp(16), dp(18), dp(14))
+            background = gradient(bg, Color.rgb(19, 18, 43), 0)
         }
 
         val header = LinearLayout(this).apply {
@@ -97,7 +98,7 @@ class MainActivity : Activity(), TextToSpeech.OnInitListener {
             setTextColor(cyan); letterSpacing = 0.14f
         })
         brand.addView(TextView(this).apply {
-            text = "PERSONAL AI  •  V2.0"; textSize = 10f; letterSpacing = 0.12f
+            text = "PERSONAL AI  •  PREMIUM EDITION"; textSize = 9f; letterSpacing = 0.12f
             setTextColor(muted)
         })
         header.addView(brand, LinearLayout.LayoutParams(0, -2, 1f))
@@ -111,12 +112,12 @@ class MainActivity : Activity(), TextToSpeech.OnInitListener {
         val statusCard = LinearLayout(this).apply {
             orientation = LinearLayout.HORIZONTAL
             gravity = Gravity.CENTER_VERTICAL
-            setPadding(dp(13), dp(10), dp(13), dp(10))
-            background = rounded(panel, 16, Color.rgb(29, 65, 88), 1)
+            setPadding(dp(14), dp(12), dp(14), dp(12))
+            background = gradient(Color.rgb(30, 27, 62), Color.rgb(19, 25, 48), 18)
         }
         val orb = TextView(this).apply {
-            text = "✦"; textSize = 19f; gravity = Gravity.CENTER
-            setTextColor(cyan); background = rounded(Color.rgb(17, 65, 89), 30)
+            text = "✧"; textSize = 21f; gravity = Gravity.CENTER
+            setTextColor(cyan); background = rounded(Color.rgb(65, 52, 112), 30)
         }
         statusCard.addView(orb, LinearLayout.LayoutParams(dp(36), dp(36)))
         val statusColumn = LinearLayout(this).apply {
@@ -152,6 +153,21 @@ class MainActivity : Activity(), TextToSpeech.OnInitListener {
         langParams.topMargin = dp(13)
         root.addView(languageRow, langParams)
 
+        val quickTools = LinearLayout(this).apply {
+            orientation = LinearLayout.HORIZONTAL
+            gravity = Gravity.CENTER_VERTICAL
+        }
+        quickTools.addView(actionChip("WEB", "⌕") { launchWebSearch() })
+        quickTools.addView(space(7))
+        quickTools.addView(actionChip("PDF", "▤") { openPdfPicker() })
+        quickTools.addView(space(7))
+        quickTools.addView(actionChip("CAMERA", "◎") { openCamera() })
+        quickTools.addView(space(7))
+        quickTools.addView(actionChip("NOTES", "✎") { showNotesDialog() })
+        val quickParams = LinearLayout.LayoutParams(-1, -2)
+        quickParams.topMargin = dp(12)
+        root.addView(quickTools, quickParams)
+
         scroll = ScrollView(this).apply {
             isFillViewport = true
             clipToPadding = false
@@ -175,7 +191,7 @@ class MainActivity : Activity(), TextToSpeech.OnInitListener {
         val composer = LinearLayout(this).apply {
             orientation = LinearLayout.HORIZONTAL; gravity = Gravity.CENTER_VERTICAL
             setPadding(dp(7), dp(6), dp(7), dp(6))
-            background = rounded(Color.rgb(14, 31, 49), 22, Color.rgb(38, 77, 101), 1)
+            background = rounded(Color.rgb(21, 23, 43), 24, Color.rgb(73, 65, 116), 1)
         }
         input = EditText(this).apply {
             hint = "Ask Jarvis anything..."
@@ -189,7 +205,7 @@ class MainActivity : Activity(), TextToSpeech.OnInitListener {
         composer.addView(input, LinearLayout.LayoutParams(0, -2, 1f))
         voiceButton = TextView(this).apply {
             text = "🎙"; textSize = 19f; gravity = Gravity.CENTER
-            setTextColor(cyan); background = rounded(Color.rgb(20, 54, 75), 18)
+            setTextColor(cyan); background = rounded(Color.rgb(54, 47, 91), 18)
             setOnClickListener { if (isRecording) stopAndTranscribe() else startListening() }
         }
         composer.addView(voiceButton, LinearLayout.LayoutParams(dp(44), dp(44)))
@@ -197,7 +213,7 @@ class MainActivity : Activity(), TextToSpeech.OnInitListener {
         sendButton = TextView(this).apply {
             text = "➤"; textSize = 21f; gravity = Gravity.CENTER
             typeface = Typeface.DEFAULT_BOLD; setTextColor(Color.BLACK)
-            background = rounded(cyan, 18)
+            background = gradient(Color.rgb(183, 157, 255), Color.rgb(111, 211, 215), 18)
             setOnClickListener { sendMessage() }
         }
         composer.addView(sendButton, LinearLayout.LayoutParams(dp(46), dp(44)))
@@ -230,7 +246,7 @@ class MainActivity : Activity(), TextToSpeech.OnInitListener {
             textSize = 10f; typeface = Typeface.DEFAULT_BOLD
             setTextColor(cyan); gravity = Gravity.CENTER
             setPadding(dp(10), dp(10), dp(10), dp(10))
-            background = rounded(Color.rgb(16, 42, 62), 13, Color.rgb(34, 79, 105), 1)
+            background = rounded(Color.rgb(29, 29, 57), 13, Color.rgb(77, 68, 119), 1)
             setOnClickListener { onClick() }
         }
 
@@ -305,8 +321,8 @@ class MainActivity : Activity(), TextToSpeech.OnInitListener {
             text = message; textSize = 15f; setTextColor(white)
             setPadding(dp(14), dp(12), dp(14), dp(12))
             background = rounded(
-                if (isUser) Color.rgb(18, 56, 78) else Color.rgb(15, 33, 52),
-                17, if (isUser) Color.rgb(31, 103, 132) else Color.rgb(30, 66, 91), 1
+                if (isUser) Color.rgb(58, 48, 101) else Color.rgb(24, 28, 51),
+                18, if (isUser) Color.rgb(108, 91, 165) else Color.rgb(54, 58, 91), 1
             )
         }
         wrap.addView(bubble, LinearLayout.LayoutParams(
@@ -374,7 +390,11 @@ class MainActivity : Activity(), TextToSpeech.OnInitListener {
     }
 
     private fun showToolsDialog() {
-        val options = arrayOf("My Memory", "Search the Web", "Ask about a PDF", "Camera AI")
+        val options = arrayOf(
+            "My Memory", "Search the Web", "Ask about a PDF", "Camera AI",
+            "Quick Notes", "Set an Alarm / Reminder", "Open Maps", "Open YouTube",
+            "Weather", "Open Calendar", "Open Calculator"
+        )
         AlertDialog.Builder(this).setTitle("Jarvis Tools")
             .setItems(options) { _, which ->
                 when (which) {
@@ -382,8 +402,98 @@ class MainActivity : Activity(), TextToSpeech.OnInitListener {
                     1 -> launchWebSearch()
                     2 -> openPdfPicker()
                     3 -> openCamera()
+                    4 -> showNotesDialog()
+                    5 -> setReminderAlarm()
+                    6 -> openMaps()
+                    7 -> openYouTube()
+                    8 -> openWeather()
+                    9 -> openCalendar()
+                    10 -> openCalculator()
                 }
             }.setNegativeButton("CLOSE", null).show()
+    }
+
+
+    private fun showNotesDialog() {
+        val editor = EditText(this).apply {
+            hint = "এখানে আপনার নোট লিখুন…"
+            setText(prefs.getString("jarvis_quick_notes", ""))
+            minLines = 5
+            maxLines = 12
+            gravity = Gravity.TOP
+        }
+        AlertDialog.Builder(this)
+            .setTitle("Quick Notes")
+            .setMessage("নোটগুলো এই ফোনেই সংরক্ষিত থাকবে।")
+            .setView(editor)
+            .setPositiveButton("SAVE") { _, _ ->
+                prefs.edit().putString("jarvis_quick_notes", editor.text.toString()).apply()
+                Toast.makeText(this, "নোট সংরক্ষণ হয়েছে", Toast.LENGTH_SHORT).show()
+            }
+            .setNeutralButton("CLEAR") { _, _ ->
+                prefs.edit().remove("jarvis_quick_notes").apply()
+                Toast.makeText(this, "নোট মুছে ফেলা হয়েছে", Toast.LENGTH_SHORT).show()
+            }
+            .setNegativeButton("CANCEL", null)
+            .show()
+    }
+
+    private fun setReminderAlarm() {
+        val field = EditText(this).apply {
+            hint = "যেমন: ওষুধ খাওয়ার সময়"
+            setSingleLine(true)
+        }
+        AlertDialog.Builder(this)
+            .setTitle("Set an Alarm")
+            .setMessage("আপনার ফোনের Clock অ্যাপে অ্যালার্ম সেট করার সময় ও লেবেল দিন।")
+            .setView(field)
+            .setPositiveButton("CONTINUE") { _, _ ->
+                val label = field.text.toString().trim().ifBlank { "Jarvis reminder" }
+                val now = java.util.Calendar.getInstance()
+                android.app.TimePickerDialog(this, { _, hour, minute ->
+                    val alarm = Intent(android.provider.AlarmClock.ACTION_SET_ALARM)
+                        .putExtra(android.provider.AlarmClock.EXTRA_HOUR, hour)
+                        .putExtra(android.provider.AlarmClock.EXTRA_MINUTES, minute)
+                        .putExtra(android.provider.AlarmClock.EXTRA_MESSAGE, label)
+                        .putExtra(android.provider.AlarmClock.EXTRA_SKIP_UI, false)
+                    try { startActivity(alarm) }
+                    catch (_: Exception) { Toast.makeText(this, "Clock app পাওয়া যায়নি", Toast.LENGTH_LONG).show() }
+                }, now.get(java.util.Calendar.HOUR_OF_DAY), now.get(java.util.Calendar.MINUTE), true).show()
+            }
+            .setNegativeButton("CANCEL", null)
+            .show()
+    }
+
+    private fun openMaps() {
+        val intent = Intent(Intent.ACTION_VIEW, android.net.Uri.parse("geo:0,0?q="))
+        try { startActivity(intent) }
+        catch (_: Exception) { startActivity(Intent(Intent.ACTION_VIEW, android.net.Uri.parse("https://maps.google.com"))) }
+    }
+
+    private fun openYouTube() = openWebOrApp("https://www.youtube.com", "com.google.android.youtube")
+    private fun openWeather() = openWebOrApp("https://www.google.com/search?q=weather+today", null)
+
+    private fun openCalendar() {
+        val intent = Intent(Intent.ACTION_INSERT).setData(android.provider.CalendarContract.Events.CONTENT_URI)
+        try { startActivity(intent) }
+        catch (_: Exception) { Toast.makeText(this, "Calendar app পাওয়া যায়নি", Toast.LENGTH_SHORT).show() }
+    }
+
+    private fun openCalculator() {
+        val intent = Intent(Intent.ACTION_MAIN).addCategory("android.intent.category.APP_CALCULATOR")
+        try { startActivity(intent) }
+        catch (_: Exception) { Toast.makeText(this, "Calculator app পাওয়া যায়নি", Toast.LENGTH_SHORT).show() }
+    }
+
+    private fun openWebOrApp(url: String, packageName: String?) {
+        if (packageName != null) {
+            try {
+                startActivity(packageManager.getLaunchIntentForPackage(packageName) ?: Intent(Intent.ACTION_VIEW, android.net.Uri.parse(url)))
+                return
+            } catch (_: Exception) { }
+        }
+        try { startActivity(Intent(Intent.ACTION_VIEW, android.net.Uri.parse(url))) }
+        catch (_: Exception) { Toast.makeText(this, "কোনো উপযুক্ত অ্যাপ পাওয়া যায়নি", Toast.LENGTH_SHORT).show() }
     }
 
     private fun showMemoryDialog() {
