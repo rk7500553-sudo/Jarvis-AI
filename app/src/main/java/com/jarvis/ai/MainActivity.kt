@@ -59,7 +59,7 @@ class MainActivity : Activity(), TextToSpeech.OnInitListener {
 
     private fun saveGeminiApiKey(value: String) {
         apiKeyVault.save(value)
-        removeGeminiApiKey()
+        prefs.edit().remove("gemini_api_key").apply()
     }
 
     private fun removeGeminiApiKey() {
