@@ -397,7 +397,8 @@ class MainActivity : Activity(), TextToSpeech.OnInitListener {
         voiceButton = TextView(this).apply {
             text = "🎙"; textSize = 19f; gravity = Gravity.CENTER; setTextColor(Color.rgb(94, 224, 255))
             background = rounded(Color.rgb(24, 61, 91), 18)
-            setOnClickListener { if (isRecording) stopAndTranscribe() else startListening() }        }
+            setOnClickListener { if (isRecording) stopAndTranscribe() else startListening() }
+        }
         composer.addView(voiceButton, LinearLayout.LayoutParams(dp(44), dp(44))); composer.addView(space(7))
         sendButton = TextView(this).apply {
             text = "➤"; textSize = 21f; gravity = Gravity.CENTER; typeface = Typeface.DEFAULT_BOLD
@@ -818,7 +819,8 @@ class MainActivity : Activity(), TextToSpeech.OnInitListener {
         for (i in archives.length() - 1 downTo 0) {
             titles.add(archives.optJSONObject(i)?.optString("title", "Conversation") ?: "Conversation")
         }
-        AlertDialog.Builder(this).setTitle("Your conversations")            .setItems(titles.toTypedArray()) { _, which ->
+        AlertDialog.Builder(this).setTitle("Your conversations")
+            .setItems(titles.toTypedArray()) { _, which ->
                 val item = archives.optJSONObject(archives.length() - 1 - which) ?: return@setItems
                 history = JSONArray(item.optString("history", "[]"))
                 transcript = JSONArray(item.optString("transcript", "[]"))
@@ -1217,7 +1219,8 @@ class MainActivity : Activity(), TextToSpeech.OnInitListener {
         }
         val parts = JSONArray()
             .put(JSONObject().put("text", "$prompt $languageInstruction"))
-            .put(JSONObject().put("inlineData", JSONObject()                .put("mimeType", mimeType)
+            .put(JSONObject().put("inlineData", JSONObject()
+                .put("mimeType", mimeType)
                 .put("data", encodedData)))
         val body = JSONObject().put("contents", JSONArray().put(
             JSONObject().put("role", "user").put("parts", parts)
@@ -1624,7 +1627,8 @@ class MainActivity : Activity(), TextToSpeech.OnInitListener {
         val start = (history.length() - 10).coerceAtLeast(0)
         for (i in start until history.length()) contents.put(history.getJSONObject(i))
         contents.put(JSONObject().put("role", "user").put("parts", JSONArray().put(JSONObject().put("text", userMessage))))
-        val languageInstruction = when (languageCode) {            "en-US" -> "Reply in English."
+        val languageInstruction = when (languageCode) {
+            "en-US" -> "Reply in English."
             "hi-IN" -> "Reply in Hindi."
             else -> "বাংলায় উত্তর দাও।"
         }
