@@ -328,12 +328,6 @@ class MainActivity : Activity(), TextToSpeech.OnInitListener {
         return enabled.contains(packageName)
     }
 
-    private fun isJarvisAccessibilityEnabled(): Boolean {
-        val enabled = android.provider.Settings.Secure.getString(contentResolver,
-            android.provider.Settings.Secure.ENABLED_ACCESSIBILITY_SERVICES).orEmpty()
-        return enabled.contains(packageName)
-    }
-
     private fun showChatScreen() {
         val root = LinearLayout(this).apply {
             orientation = LinearLayout.VERTICAL; setPadding(dp(16), dp(14), dp(16), dp(8))
