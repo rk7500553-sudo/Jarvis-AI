@@ -2,6 +2,8 @@ package com.jarvis.ai
 
 import android.Manifest
 import android.app.Activity
+import android.animation.ValueAnimator
+import android.view.animation.AccelerateDecelerateInterpolator
 import android.app.AlertDialog
 import android.content.Intent
 import android.content.pm.PackageManager
@@ -34,6 +36,8 @@ class MainActivity : Activity(), TextToSpeech.OnInitListener {
     private lateinit var sendButton: TextView
     private lateinit var voiceButton: TextView
     private lateinit var statusText: TextView
+    private lateinit var companionOrb: TextView
+    private var orbAnimator: ValueAnimator? = null
     private lateinit var tts: TextToSpeech
     private var ttsReady = false
     private var pendingSpeech: String? = null
@@ -144,7 +148,7 @@ class MainActivity : Activity(), TextToSpeech.OnInitListener {
             setPadding(dp(16), dp(17), dp(16), dp(17))
             background = gradient(Color.rgb(18, 44, 78), Color.rgb(37, 25, 68), 24)
         }
-        val avatarOrb = TextView(this).apply {
+        companionOrb = TextView(this).apply {
             text = "✦"
             textSize = 34f
             gravity = Gravity.CENTER
@@ -158,7 +162,7 @@ class MainActivity : Activity(), TextToSpeech.OnInitListener {
             }
             elevation = dp(8).toFloat()
         }
-        companionCard.addView(avatarOrb, LinearLayout.LayoutParams(dp(76), dp(76)))
+        companionCard.addView(companionOrb, LinearLayout.LayoutParams(dp(76), dp(76)))
         val companionInfo = LinearLayout(this).apply {
             orientation = LinearLayout.VERTICAL
             setPadding(dp(14), 0, 0, 0)
@@ -200,6 +204,7 @@ class MainActivity : Activity(), TextToSpeech.OnInitListener {
         val companionParams = LinearLayout.LayoutParams(-1, -2)
         companionParams.topMargin = dp(12)
         root.addView(companionCard, companionParams)
+        setAssistantState(if (isRecording) "Listening…" else "Ready to assist you")
 
         val languageRow = LinearLayout(this).apply {
             orientation = LinearLayout.HORIZONTAL; gravity = Gravity.CENTER_VERTICAL
@@ -303,6 +308,36 @@ class MainActivity : Activity(), TextToSpeech.OnInitListener {
         GradientDrawable(GradientDrawable.Orientation.TOP_BOTTOM, intArrayOf(top, bottom)).apply {
             cornerRadius = dp(radius).toFloat()
         }
+
+    private fun setAssistantState(label: String) {
+        if (::statusText.isInitialized) statusText.text = label
+        if (!::companionOrb.isInitialized) return
+        orbAnimator?.cancel()
+        val active = label.contains("Listening", true) || label.contains("Speaking", true) ||
+            label.contains("Thinking", true) || label.contains("Transcribing", true)
+        val duration = when {
+            label.contains("Speaking", true) -> 360L
+            label.contains("Listening", true) -> 620L
+            label.contains("Thinking", true) || label.contains("Transcribing", true) -> 900L
+            else -> 2200L
+        }
+        val from = if (active) 0.94f else 0.985f
+        val to = if (active) 1.16f else 1.035f
+        orbAnimator = ValueAnimator.ofFloat(from, to).apply {
+            this.duration = duration
+            repeatCount = ValueAnimator.INFINITE
+            repeatMode = ValueAnimator.REVERSE
+            interpolator = AccelerateDecelerateInterpolator()
+            addUpdateListener { animator ->
+                val scale = animator.animatedValue as Float
+                companionOrb.scaleX = scale
+                companionOrb.scaleY = scale
+                companionOrb.alpha = if (active) 0.82f + (scale - from) * 1.2f else 1f
+                companionOrb.rotation = if (active) (scale - 1f) * 24f else 0f
+            }
+            start()
+        }
+    }
 
     private fun actionChip(label: String, icon: String = "", onClick: () -> Unit): TextView =
         TextView(this).apply {
@@ -935,12 +970,12 @@ class MainActivity : Activity(), TextToSpeech.OnInitListener {
             audioFile = file
             isRecording = true
             voiceButton.text = "■"
-            statusText.text = "Listening… Tap ■ to finish"
+            setAssistantState("Listening… Tap ■ to finish")
         } catch (e: Exception) {
             isRecording = false
             recorder?.release()
             recorder = null
-            statusText.text = "Ready to assist you"
+            setAssistantState("Ready to assist you")
             voiceButton.text = "🎙"
             Toast.makeText(this, "Microphone could not start: ${e.message ?: "unknown error"}", Toast.LENGTH_LONG).show()
         }
@@ -1295,6 +1330,7 @@ class MainActivity : Activity(), TextToSpeech.OnInitListener {
 
     private fun speak(text: String) {
         if (!ttsReady) { pendingSpeech = text; return }
+        setAssistantState("Speaking…")
         val result = tts.speak(text, TextToSpeech.QUEUE_FLUSH, null, "jarvis_reply")
         if (result == TextToSpeech.ERROR) {
             finishSending()
@@ -1306,7 +1342,7 @@ class MainActivity : Activity(), TextToSpeech.OnInitListener {
         busy = false
         sendButton.isEnabled = true
         sendButton.alpha = 1f
-        statusText.text = "Ready to assist you"
+        setAssistantState("Ready to assist you")
         if (conversationMode && !tts.isSpeaking) startListening()
     }
 
@@ -1316,7 +1352,9 @@ class MainActivity : Activity(), TextToSpeech.OnInitListener {
             tts.setSpeechRate(prefs.getFloat("tts_speed", 1.0f))
             applyTtsLanguage(voiceLocale)
             tts.setOnUtteranceProgressListener(object : UtteranceProgressListener() {
-                override fun onStart(utteranceId: String?) {}
+                override fun onStart(utteranceId: String?) {
+                    runOnUiThread { setAssistantState("Speaking…") }
+                }
                 override fun onDone(utteranceId: String?) {
                     runOnUiThread {
                         if (busy) finishSending()
@@ -1343,6 +1381,7 @@ class MainActivity : Activity(), TextToSpeech.OnInitListener {
         recorder?.release()
         recorder = null
         executor.shutdownNow()
+        orbAnimator?.cancel()
         if (::tts.isInitialized) { tts.stop(); tts.shutdown() }
         super.onDestroy()
     }
