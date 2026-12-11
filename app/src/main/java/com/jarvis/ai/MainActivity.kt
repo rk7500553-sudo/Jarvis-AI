@@ -1176,17 +1176,40 @@ class MainActivity : Activity(), TextToSpeech.OnInitListener {
                     else "ওয়েবে " + command.query + " খুঁজছি।"
                 }
                 is com.jarvis.ai.offline.OfflineCommand.OpenApp -> {
-                    val wanted = command.name.lowercase(java.util.Locale.ROOT)
-                    val match = packageManager.getInstalledApplications(0).firstOrNull { app ->
-                        val label = packageManager.getApplicationLabel(app).toString()
-                            .lowercase(java.util.Locale.ROOT)
-                        label == wanted || label.contains(wanted)
+                    val wanted = command.name.lowercase(java.util.Locale.ROOT).trim()
+                    val launchables = packageManager.queryIntentActivities(
+                        Intent(Intent.ACTION_MAIN).addCategory(Intent.CATEGORY_LAUNCHER), 0
+                    )
+                    val candidates = launchables.mapNotNull { info ->
+                        val label = info.loadLabel(packageManager).toString().lowercase(java.util.Locale.ROOT).trim()
+                        val packageName = info.activityInfo.packageName
+                        val aliases = when (packageName) {
+                            "com.whatsapp" -> listOf("whatsapp", "হোয়াটসঅ্যাপ", "হোয়াটসঅ্যাপ")
+                            "com.google.android.youtube" -> listOf("youtube", "ইউটিউব")
+                            "com.facebook.katana" -> listOf("facebook", "ফেসবুক")
+                            "com.instagram.android" -> listOf("instagram", "ইনস্টাগ্রাম")
+                            "com.google.android.apps.maps" -> listOf("maps", "google maps", "ম্যাপ")
+                            "com.android.camera" -> listOf("camera", "ক্যামেরা")
+                            "com.android.settings" -> listOf("settings", "সেটিংস")
+                            else -> emptyList()
+                        }
+                        Triple(label, packageName, aliases)
                     }
-                    val launch = match?.let { packageManager.getLaunchIntentForPackage(it.packageName) }
-                    if (launch == null) "আপনার ফোনে " + command.name + " app খুঁজে পাইনি।"
-                    else {
+                    val exact = candidates.firstOrNull { (label, _, aliases) ->
+                        label == wanted || aliases.any { it == wanted }
+                    }
+                    val partials = candidates.filter { (label, _, aliases) ->
+                        label.contains(wanted) || wanted.contains(label) ||
+                            aliases.any { it.contains(wanted) || wanted.contains(it) }
+                    }
+                    val chosen = exact ?: partials.singleOrNull()
+                    val launch = chosen?.let { packageManager.getLaunchIntentForPackage(it.second) }
+                    if (launch == null) {
+                        "আপনার ফোনে '" + command.name + "' নামে একটিমাত্র app নিশ্চিতভাবে খুঁজে পাইনি। Tools থেকে Open App ব্যবহার করুন অথবা app-এর সঠিক নাম বলুন।"
+                    } else {
+                        launch.addFlags(Intent.FLAG_ACTIVITY_NEW_TASK)
                         startActivity(launch)
-                        command.name + " app খুলছি।"
+                        chosen.first.replaceFirstChar { it.uppercase() } + " app খুলছি।"
                     }
                 }
                 com.jarvis.ai.offline.OfflineCommand.MultiStepUnsupported ->

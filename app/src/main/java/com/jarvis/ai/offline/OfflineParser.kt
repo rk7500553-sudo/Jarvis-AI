@@ -28,11 +28,20 @@ object OfflineParser {
   val yt=Regex("^(?:search|play|watch|find)(?: for)? (.+?) (?:on|in) youtube$").find(s)
    ?: Regex("^youtube (?:search|search for) (.+)$").find(s)
   if(yt!=null) return OfflineCommand.Search(yt.groupValues[1].trim(),true)
-  val open=Regex("^(?:open|launch|start|run) (?:the )?(?:app )?(.+)$").find(s)?.groupValues?.get(1)
-   ?: Regex("^(.+?)(?: খোলো| খুলুন| খুলো| ওপেন করো| ওপেন কর)$").find(s)?.groupValues?.get(1)
+  val open = Regex("^(?:(?:please|hey jarvis|jarvis|can you|could you) )*(?:open|launch|start|run) (?:the )?(?:app )?(.+)$").find(s)?.groupValues?.get(1)
+   ?: Regex("^(?:আমার |একটু |প্লিজ )?(.+?)(?: অ্যাপটা| অ্যাপ| app)? (?:খোলো|খুলে দাও|খুলুন|খুলো|ওপেন করো|ওপেন কর|চালু করো|চালু কর|চালাও)$").find(s)?.groupValues?.get(1)
+   ?: Regex("^(?:আমার |একটু )?(.+?)(?: অ্যাপটা| অ্যাপ) (?:ওপেন করো|খুলে দাও|চালু করো)$").find(s)?.groupValues?.get(1)
   if(open!=null) {
-   val n=open.trim().removeSuffix(" app").removeSuffix(" অ্যাপ").trim()
-   val setting=when(n) {"settings","setting","সেটিংস","সেটিং"->"settings";"wifi","wi-fi","wi fi","ওয়াইফাই","ওয়াই-ফাই"->"wifi";"bluetooth","ব্লুটুথ"->"bluetooth";else->null}
+   val n=open.trim()
+    .removePrefix("আমার ").removePrefix("the ")
+    .removeSuffix(" app").removeSuffix(" অ্যাপ").removeSuffix(" অ্যাপটা")
+    .trim()
+   val setting=when(n) {
+    "settings","setting","সেটিংস","সেটিং"->"settings"
+    "wifi","wi-fi","wi fi","ওয়াইফাই","ওয়াই-ফাই"->"wifi"
+    "bluetooth","ব্লুটুথ"->"bluetooth"
+    else->null
+   }
    if(setting!=null)return OfflineCommand.OpenSettings(setting)
    if(n.isNotBlank()&&n.length<=40)return OfflineCommand.OpenApp(n)
   }
