@@ -1097,6 +1097,14 @@ class MainActivity : Activity(), TextToSpeech.OnInitListener {
         val message = input.text.toString().trim()
         if (message.isEmpty()) return
 
+        val socialTask = com.jarvis.ai.automation.SocialTaskParser.parse(message)
+        if (socialTask != null) {
+            addMessage("You", message)
+            input.text.clear()
+            prepareSocialDraft(socialTask)
+            return
+        }
+
         val localCommand = com.jarvis.ai.offline.OfflineParser.parse(message)
         if (localCommand != null) {
             addMessage("You", message)
@@ -1139,6 +1147,38 @@ class MainActivity : Activity(), TextToSpeech.OnInitListener {
         }
     }
 
+
+    private fun isJarvisAccessibilityEnabled(): Boolean {
+        val expected = "$packageName/$packageName.automation.JarvisAutomationService"
+        val enabled = android.provider.Settings.Secure.getString(contentResolver,
+            android.provider.Settings.Secure.ENABLED_ACCESSIBILITY_SERVICES).orEmpty()
+        return enabled.split(':').any { it.equals(expected, ignoreCase = true) }
+    }
+
+    private fun prepareSocialDraft(task: com.jarvis.ai.automation.SocialDraft) {
+        val payload = org.json.JSONObject().put("package", task.packageName)
+            .put("text", task.postText).put("tag", task.tagName ?: "").put("stage", 0)
+        getSharedPreferences("jarvis_automation", MODE_PRIVATE).edit()
+            .putString("social_task", payload.toString()).apply()
+        if (!isJarvisAccessibilityEnabled()) {
+            AlertDialog.Builder(this).setTitle("Jarvis Accessibility চালু করুন")
+                .setMessage("Facebook-এর Draft প্রস্তুত করতে Jarvis-কে Accessibility অনুমতি দিতে হবে। এটি স্ক্রিনের লেখা/বাটন পড়তে পারে, তাই শুধু বিশ্বাস করলে চালু করুন।")
+                .setPositiveButton("OPEN ACCESSIBILITY SETTINGS") { _, _ ->
+                    startActivity(Intent(android.provider.Settings.ACTION_ACCESSIBILITY_SETTINGS))
+                }.setNegativeButton("CANCEL", null).show()
+            addMessage("Jarvis", "কাজটি সংরক্ষণ করেছি। Accessibility চালু করে একই কমান্ড আবার বলুন।")
+            return
+        }
+        try {
+            val launch = packageManager.getLaunchIntentForPackage(task.packageName)
+                ?: throw IllegalStateException("Facebook ইনস্টল করা নেই")
+            startActivity(launch.addFlags(Intent.FLAG_ACTIVITY_NEW_TASK))
+            val tagInfo = task.tagName?.let { " এরপর Tag people-এ '$it' সার্চ করার চেষ্টা করব।" }.orEmpty()
+            addMessage("Jarvis", "Facebook খুলছি। পোস্টের খসড়া: “${task.postText}”。$tagInfo প্রকাশ করার আগে তুমি নিজে যাচাই করে Post চাপবে।")
+        } catch (_: Exception) {
+            addMessage("Jarvis", "Facebook খুলতে পারিনি। অ্যাপটি ইনস্টল আছে কি না দেখো।")
+        }
+    }
 
     /** Executes only deterministic, local commands. No user text is sent to Gemini here. */
     private fun runOfflineCommand(command: com.jarvis.ai.offline.OfflineCommand): String {
