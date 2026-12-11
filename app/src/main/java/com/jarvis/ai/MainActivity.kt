@@ -8,10 +8,10 @@ import android.content.pm.PackageManager
 import android.graphics.Color
 import android.graphics.Typeface
 import android.graphics.drawable.GradientDrawable
+import android.media.MediaRecorder
+import android.util.Base64
+import java.io.File
 import android.os.Bundle
-import android.speech.RecognitionListener
-import android.speech.RecognizerIntent
-import android.speech.SpeechRecognizer
 import android.speech.tts.TextToSpeech
 import android.speech.tts.UtteranceProgressListener
 import android.view.Gravity
@@ -37,7 +37,9 @@ class MainActivity : Activity(), TextToSpeech.OnInitListener {
     private lateinit var tts: TextToSpeech
     private var ttsReady = false
     private var pendingSpeech: String? = null
-    private var recognizer: SpeechRecognizer? = null
+    private var recorder: MediaRecorder? = null
+    private var audioFile: File? = null
+    private var isRecording = false
     private val executor: ExecutorService = Executors.newSingleThreadExecutor()
     private var history = JSONArray()
     private var transcript = JSONArray()
@@ -46,7 +48,6 @@ class MainActivity : Activity(), TextToSpeech.OnInitListener {
     private var voiceReplies = true
     private var conversationMode = false
     private var busy = false
-    private val voiceFallbackRequestCode = 1107
     private val prefs by lazy { getSharedPreferences("jarvis_settings", MODE_PRIVATE) }
 
     private val bg = Color.rgb(5, 13, 27)
@@ -182,7 +183,7 @@ class MainActivity : Activity(), TextToSpeech.OnInitListener {
         voiceButton = TextView(this).apply {
             text = "🎙"; textSize = 19f; gravity = Gravity.CENTER
             setTextColor(cyan); background = rounded(Color.rgb(20, 54, 75), 18)
-            setOnClickListener { startListening() }
+            setOnClickListener { if (isRecording) stopAndTranscribe() else startListening() }
         }
         composer.addView(voiceButton, LinearLayout.LayoutParams(dp(44), dp(44)))
         composer.addView(space(7))
@@ -388,109 +389,155 @@ class MainActivity : Activity(), TextToSpeech.OnInitListener {
             }.setNegativeButton("CANCEL", null).show()
     }
 
+    // Records audio directly inside Jarvis. No Google Voice UI or SpeechRecognizer is used.
     private fun startListening() {
-        if (busy) return
+        if (busy || isRecording) return
+        if (prefs.getString("gemini_api_key", "").isNullOrBlank()) {
+            showApiKeyDialog()
+            return
+        }
         if (checkSelfPermission(Manifest.permission.RECORD_AUDIO) != PackageManager.PERMISSION_GRANTED) {
             requestPermissions(arrayOf(Manifest.permission.RECORD_AUDIO), 10)
             return
         }
-
-        // Prefer the embedded SpeechRecognizer, but fall back to the system voice UI
-        // (usually provided by Google) when no RecognitionService is discoverable.
-        if (!SpeechRecognizer.isRecognitionAvailable(this)) {
-            launchVoiceFallback()
-            return
-        }
-
         try {
-            recognizer?.destroy()
-            recognizer = SpeechRecognizer.createSpeechRecognizer(this)
-            recognizer?.setRecognitionListener(object : RecognitionListener {
-                override fun onReadyForSpeech(params: Bundle?) {
-                    statusText.text = "Listening…"
-                    voiceButton.text = "●"
+            val file = File(cacheDir, "jarvis_voice_input.m4a")
+            if (file.exists()) file.delete()
+            val newRecorder = MediaRecorder()
+            newRecorder.setAudioSource(MediaRecorder.AudioSource.MIC)
+            newRecorder.setOutputFormat(MediaRecorder.OutputFormat.MPEG_4)
+            newRecorder.setAudioEncoder(MediaRecorder.AudioEncoder.AAC)
+            newRecorder.setAudioSamplingRate(16000)
+            newRecorder.setAudioEncodingBitRate(64000)
+            newRecorder.setMaxDuration(60000)
+            newRecorder.setOutputFile(file.absolutePath)
+            newRecorder.setOnInfoListener { _, what, _ ->
+                if (what == MediaRecorder.MEDIA_RECORDER_INFO_MAX_DURATION_REACHED && isRecording) {
+                    stopAndTranscribe()
                 }
-                override fun onResults(results: Bundle?) {
-                    val spoken = results?.getStringArrayList(SpeechRecognizer.RESULTS_RECOGNITION)?.firstOrNull().orEmpty()
-                    voiceButton.text = "🎙"
-                    if (spoken.isNotBlank()) {
-                        input.setText(spoken)
-                        sendMessage()
-                    } else statusText.text = "Ready to assist you"
-                }
-                override fun onError(error: Int) {
-                    voiceButton.text = "🎙"
-                    statusText.text = "Ready to assist you"
-                    // A service can disappear or fail after the availability check.
-                    if (error == SpeechRecognizer.ERROR_CLIENT ||
-                        error == SpeechRecognizer.ERROR_SERVER ||
-                        error == SpeechRecognizer.ERROR_RECOGNIZER_BUSY) {
-                        launchVoiceFallback()
-                    } else {
-                        Toast.makeText(this@MainActivity, "Voice input error ($error)", Toast.LENGTH_SHORT).show()
-                    }
-                }
-                override fun onBeginningOfSpeech() {}
-                override fun onRmsChanged(value: Float) {}
-                override fun onBufferReceived(buffer: ByteArray?) {}
-                override fun onEndOfSpeech() { voiceButton.text = "…" }
-                override fun onPartialResults(bundle: Bundle?) {}
-                override fun onEvent(type: Int, bundle: Bundle?) {}
-            })
-            val intent = Intent(RecognizerIntent.ACTION_RECOGNIZE_SPEECH).apply {
-                putExtra(RecognizerIntent.EXTRA_LANGUAGE_MODEL, RecognizerIntent.LANGUAGE_MODEL_FREE_FORM)
-                putExtra(RecognizerIntent.EXTRA_LANGUAGE, languageCode)
-                putExtra(RecognizerIntent.EXTRA_LANGUAGE_PREFERENCE, languageCode)
-                putExtra(RecognizerIntent.EXTRA_MAX_RESULTS, 1)
             }
-            recognizer?.startListening(intent)
-        } catch (_: Exception) {
-            recognizer?.destroy()
-            recognizer = null
-            launchVoiceFallback()
-        }
-    }
-
-    private fun launchVoiceFallback() {
-        try {
-            val intent = Intent(RecognizerIntent.ACTION_RECOGNIZE_SPEECH).apply {
-                putExtra(RecognizerIntent.EXTRA_LANGUAGE_MODEL, RecognizerIntent.LANGUAGE_MODEL_FREE_FORM)
-                putExtra(RecognizerIntent.EXTRA_LANGUAGE, languageCode)
-                putExtra(RecognizerIntent.EXTRA_LANGUAGE_PREFERENCE, languageCode)
-                putExtra(RecognizerIntent.EXTRA_MAX_RESULTS, 1)
-                putExtra(RecognizerIntent.EXTRA_PROMPT, "Speak to Jarvis")
-            }
-            statusText.text = "Opening voice input…"
-            startActivityForResult(intent, voiceFallbackRequestCode)
-        } catch (_: Exception) {
-            statusText.text = "Ready to assist you"
-            Toast.makeText(
-                this,
-                "Voice input app not found. Update or enable Google app.",
-                Toast.LENGTH_LONG
-            ).show()
-        }
-    }
-
-    @Deprecated("Deprecated in Android API; retained for compatibility with this Activity")
-    override fun onActivityResult(requestCode: Int, resultCode: Int, data: Intent?) {
-        super.onActivityResult(requestCode, resultCode, data)
-        if (requestCode == voiceFallbackRequestCode) {
+            newRecorder.prepare()
+            newRecorder.start()
+            recorder = newRecorder
+            audioFile = file
+            isRecording = true
+            voiceButton.text = "■"
+            statusText.text = "Listening… Tap ■ to finish"
+        } catch (e: Exception) {
+            isRecording = false
+            recorder?.release()
+            recorder = null
             statusText.text = "Ready to assist you"
             voiceButton.text = "🎙"
-            if (resultCode == RESULT_OK) {
-                val spoken = data
-                    ?.getStringArrayListExtra(RecognizerIntent.EXTRA_RESULTS)
-                    ?.firstOrNull()
-                    .orEmpty()
-                if (spoken.isNotBlank()) {
-                    input.setText(spoken)
-                    input.setSelection(input.text.length)
-                    sendMessage()
-                } else {
-                    Toast.makeText(this, "কথা বুঝতে পারিনি, আবার চেষ্টা করুন।", Toast.LENGTH_SHORT).show()
+            Toast.makeText(this, "Microphone could not start: ${e.message ?: "unknown error"}", Toast.LENGTH_LONG).show()
+        }
+    }
+
+    private fun stopAndTranscribe() {
+        if (!isRecording) return
+        isRecording = false
+        voiceButton.text = "…"
+        statusText.text = "Transcribing audio…"
+        val file = audioFile
+        try {
+            recorder?.stop()
+        } catch (_: RuntimeException) {
+            file?.delete()
+            recorder?.release()
+            recorder = null
+            audioFile = null
+            voiceButton.text = "🎙"
+            statusText.text = "Ready to assist you"
+            Toast.makeText(this, "Recording was too short. Please try again.", Toast.LENGTH_SHORT).show()
+            return
+        }
+        recorder?.reset()
+        recorder?.release()
+        recorder = null
+        audioFile = null
+        if (file == null || !file.exists() || file.length() < 1000L) {
+            file?.delete()
+            voiceButton.text = "🎙"
+            statusText.text = "Ready to assist you"
+            Toast.makeText(this, "No clear audio captured. Try again.", Toast.LENGTH_SHORT).show()
+            return
+        }
+        val apiKey = prefs.getString("gemini_api_key", "").orEmpty()
+        busy = true
+        sendButton.isEnabled = false
+        sendButton.alpha = 0.45f
+        executor.execute {
+            try {
+                val spokenText = transcribeWithGemini(apiKey, file)
+                file.delete()
+                runOnUiThread {
+                    voiceButton.text = "🎙"
+                    if (spokenText.isNotBlank()) {
+                        input.setText(spokenText)
+                        input.setSelection(input.text.length)
+                        finishSending()
+                        sendMessage()
+                    } else {
+                        finishSending()
+                        Toast.makeText(this, "কথা শনাক্ত করা যায়নি। আবার চেষ্টা করুন।", Toast.LENGTH_LONG).show()
+                    }
+                }
+            } catch (e: Exception) {
+                file.delete()
+                runOnUiThread {
+                    voiceButton.text = "🎙"
+                    finishSending()
+                    Toast.makeText(this, "Voice transcription failed: ${e.message ?: "unknown error"}", Toast.LENGTH_LONG).show()
                 }
             }
+        }
+    }
+
+    private fun transcribeWithGemini(apiKey: String, file: File): String {
+        val audioBytes = file.readBytes()
+        val encodedAudio = Base64.encodeToString(audioBytes, Base64.NO_WRAP)
+        val languageName = when (languageCode) {
+            "en-US" -> "English"
+            "hi-IN" -> "Hindi"
+            else -> "Bengali"
+        }
+        val prompt = "Transcribe the spoken words in this audio accurately in $languageName. Return only the transcription, preserving the original language and script. Do not translate, answer, summarize, or add commentary."
+        val parts = JSONArray()
+            .put(JSONObject().put("text", prompt))
+            .put(JSONObject().put("inlineData", JSONObject()
+                .put("mimeType", "audio/mp4")
+                .put("data", encodedAudio)))
+        val body = JSONObject().put("contents", JSONArray().put(
+            JSONObject().put("role", "user").put("parts", parts)
+        )).put("generationConfig", JSONObject().put("temperature", 0.1).put("maxOutputTokens", 512))
+        val connection = (URL("https://generativelanguage.googleapis.com/v1beta/models/gemini-3.5-flash-lite:generateContent").openConnection() as HttpURLConnection).apply {
+            requestMethod = "POST"
+            connectTimeout = 20000
+            readTimeout = 90000
+            doOutput = true
+            setRequestProperty("Content-Type", "application/json; charset=UTF-8")
+            setRequestProperty("x-goog-api-key", apiKey)
+        }
+        try {
+            connection.outputStream.use { it.write(body.toString().toByteArray(Charsets.UTF_8)) }
+            val status = connection.responseCode
+            val stream = if (status in 200..299) connection.inputStream else connection.errorStream
+            val responseText = stream.bufferedReader(Charsets.UTF_8).use { it.readText() }
+            if (status !in 200..299) {
+                val detail = try { JSONObject(responseText).optJSONObject("error")?.optString("message") } catch (_: Exception) { null }
+                throw Exception("HTTP $status: ${detail ?: responseText.take(220)}")
+            }
+            val responseParts = JSONObject(responseText).optJSONArray("candidates")?.optJSONObject(0)
+                ?.optJSONObject("content")?.optJSONArray("parts")
+            val result = buildString {
+                if (responseParts != null) for (i in 0 until responseParts.length()) {
+                    append(responseParts.optJSONObject(i)?.optString("text").orEmpty())
+                }
+            }.trim()
+            if (result.isBlank()) throw Exception("Gemini returned no transcription")
+            return result
+        } finally {
+            connection.disconnect()
         }
     }
 
@@ -633,7 +680,9 @@ class MainActivity : Activity(), TextToSpeech.OnInitListener {
     }
 
     override fun onDestroy() {
-        recognizer?.destroy()
+        try { recorder?.stop() } catch (_: Exception) { }
+        recorder?.release()
+        recorder = null
         executor.shutdownNow()
         if (::tts.isInitialized) { tts.stop(); tts.shutdown() }
         super.onDestroy()
