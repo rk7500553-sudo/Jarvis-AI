@@ -458,7 +458,7 @@ class MainActivity : Activity(), TextToSpeech.OnInitListener {
             "My Memory", "Search the Web", "Ask about a PDF", "Camera AI",
             "Quick Notes", "Set an Alarm / Reminder", "Open Maps", "Open YouTube",
             "Weather", "Open Calendar", "Open Calculator", "Read Notifications",
-            "WhatsApp Quick Message", "Phone Settings", "Voice Settings"
+            "WhatsApp Quick Message", "Phone Settings", "Voice Settings", "Customize Assistant Name"
         )
         AlertDialog.Builder(this).setTitle("Jarvis Tools")
             .setItems(options) { _, which ->
@@ -478,10 +478,31 @@ class MainActivity : Activity(), TextToSpeech.OnInitListener {
                     12 -> composeWhatsAppMessage()
                     13 -> showPhoneSettings()
                     14 -> showVoiceSettingsDialog()
+                    15 -> showAssistantNameDialog()
                 }
             }.setNegativeButton("CLOSE", null).show()
     }
 
+
+    private fun showAssistantNameDialog() {
+        val field = EditText(this).apply {
+            hint = "e.g. Jarvis, Maya, Nova"
+            setText(prefs.getString("assistant_display_name", "Jarvis"))
+            setSingleLine(true)
+        }
+        AlertDialog.Builder(this)
+            .setTitle("Name Your AI Companion")
+            .setMessage("Choose a display name for your assistant.")
+            .setView(field)
+            .setPositiveButton("SAVE") { _, _ ->
+                val name = field.text.toString().trim().take(24).ifBlank { "Jarvis" }
+                prefs.edit().putString("assistant_display_name", name).apply()
+                buildInterface()
+                Toast.makeText(this, "Assistant name updated", Toast.LENGTH_SHORT).show()
+            }
+            .setNegativeButton("CANCEL", null)
+            .show()
+    }
 
     private fun hasNotificationAccess(): Boolean {
         val component = android.content.ComponentName(this, JarvisNotificationListener::class.java)
