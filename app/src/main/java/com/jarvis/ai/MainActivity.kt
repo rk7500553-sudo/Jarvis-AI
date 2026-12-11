@@ -68,24 +68,60 @@ class MainActivity : Activity(), TextToSpeech.OnInitListener {
 
     override fun onCreate(savedInstanceState: Bundle?) {
         super.onCreate(savedInstanceState)
-        window.statusBarColor = bg
-        window.navigationBarColor = bg
-        window.decorView.systemUiVisibility = 0
-        tts = TextToSpeech(this, this)
-        voiceReplies = prefs.getBoolean("voice_replies", true)
-        conversationMode = prefs.getBoolean("conversation_mode", false)
-        restoreConversation()
-        buildInterface()
-        if (transcript.length() == 0) {
-            addMessage("Jarvis", "নমস্কার! আমি Jarvis AI। কথা বলুন অথবা নিচে লিখুন।")
-            persistConversation()
+        try {
+            window.statusBarColor = bg
+            window.navigationBarColor = bg
+            window.decorView.systemUiVisibility = 0
+            voiceReplies = prefs.getBoolean("voice_replies", true)
+            conversationMode = prefs.getBoolean("conversation_mode", false)
+            restoreConversation()
+            buildInterface()
+            if (transcript.length() == 0) {
+                addMessage("Jarvis", "নমস্কার! আমি Jarvis AI। কথা বলুন অথবা নিচে লিখুন।")
+                persistConversation()
+            }
+            window.decorView.post { try { tts = TextToSpeech(this, this) } catch (e: Exception) { saveStartupCrash("TTS init", e) } }
+            if (!prefs.getBoolean("permission_setup_seen", false)) {
+                window.decorView.postDelayed({ safeStartupAction("Permission setup") { showStartupPermissionSetup() } }, 700)
+            }
+            if (prefs.getString("gemini_api_key", "").isNullOrBlank()) {
+                window.decorView.postDelayed({ safeStartupAction("API key dialog") { showApiKeyDialog() } }, 1400)
+            }
+        } catch (e: Exception) {
+            saveStartupCrash("MainActivity.onCreate", e)
+            showStartupRecoveryScreen()
         }
-        if (!prefs.getBoolean("permission_setup_seen", false)) {
-            window.decorView.postDelayed({ showStartupPermissionSetup() }, 700)
+    }
+
+    private fun safeStartupAction(label: String, action: () -> Unit) {
+        try { action() } catch (e: Exception) {
+            saveStartupCrash(label, e)
+            Toast.makeText(this, "Jarvis startup error. Open Crash Report from the recovery screen.", Toast.LENGTH_LONG).show()
         }
-        if (prefs.getString("gemini_api_key", "").isNullOrBlank()) {
-            window.decorView.postDelayed({ showApiKeyDialog() }, 1400)
-        }
+    }
+
+    private fun saveStartupCrash(stage: String, error: Throwable) {
+        try {
+            val report = "Stage: $stage\\n" + android.util.Log.getStackTraceString(error)
+            openFileOutput("jarvis_startup_crash.txt", MODE_PRIVATE).use { it.write(report.toByteArray(Charsets.UTF_8)) }
+        } catch (_: Exception) { }
+    }
+
+    private fun showStartupRecoveryScreen() {
+        val root = LinearLayout(this).apply { orientation = LinearLayout.VERTICAL; setPadding(dp(24), dp(32), dp(24), dp(24)); setBackgroundColor(Color.rgb(8, 10, 24)) }
+        root.addView(TextView(this).apply { text = "Jarvis needs a startup repair"; textSize = 22f; typeface = Typeface.DEFAULT_BOLD; setTextColor(Color.WHITE) })
+        root.addView(TextView(this).apply { text = "অ্যাপ চালুর সময় একটি সমস্যা হয়েছে। Crash Report কপি করে ডেভেলপারকে পাঠান।"; textSize = 15f; setTextColor(Color.LTGRAY); setPadding(0, dp(14), 0, dp(20)) })
+        root.addView(Button(this).apply {
+            text = "COPY CRASH REPORT"
+            setOnClickListener {
+                val report = try { openFileInput("jarvis_startup_crash.txt").bufferedReader().use { it.readText() } } catch (e: Exception) { "No startup crash report available: ${e.message}" }
+                val clipboard = getSystemService(CLIPBOARD_SERVICE) as android.content.ClipboardManager
+                clipboard.setPrimaryClip(android.content.ClipData.newPlainText("Jarvis crash report", report))
+                Toast.makeText(this@MainActivity, "Crash report copied. Paste it into ChatGPT.", Toast.LENGTH_LONG).show()
+            }
+        })
+        root.addView(Button(this).apply { text = "RETRY"; setOnClickListener { recreate() } })
+        setContentView(root)
     }
 
     private fun buildInterface() {
