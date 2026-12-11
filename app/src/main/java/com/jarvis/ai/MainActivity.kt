@@ -53,6 +53,27 @@ class MainActivity : Activity(), TextToSpeech.OnInitListener {
     private var conversationMode = false
     private var busy = false
     private val prefs by lazy { getSharedPreferences("jarvis_settings", MODE_PRIVATE) }
+    private val apiKeyVault by lazy { ApiKeyVault(this) }
+
+    private fun getGeminiApiKey(): String = apiKeyVault.read().orEmpty()
+
+    private fun saveGeminiApiKey(value: String) {
+        apiKeyVault.save(value)
+        removeGeminiApiKey()
+    }
+
+    private fun removeGeminiApiKey() {
+        apiKeyVault.clear()
+        prefs.edit().remove("gemini_api_key").apply()
+    }
+
+    private fun migrateLegacyApiKey() {
+        val legacy = prefs.getString("gemini_api_key", null)
+        if (!legacy.isNullOrBlank()) {
+            apiKeyVault.save(legacy)
+            prefs.edit().remove("gemini_api_key").apply()
+        }
+    }
 
     companion object {
         private const val REQUEST_PDF = 2101
@@ -72,7 +93,7 @@ class MainActivity : Activity(), TextToSpeech.OnInitListener {
             window.statusBarColor = bg
             window.navigationBarColor = bg
             window.decorView.systemUiVisibility = 0
-            voiceReplies = prefs.getBoolean("voice_replies", true)
+            migrateLegacyApiKey()\n            voiceReplies = prefs.getBoolean("voice_replies", true)
             conversationMode = prefs.getBoolean("conversation_mode", false)
             restoreConversation()
             buildInterface()
@@ -84,7 +105,7 @@ class MainActivity : Activity(), TextToSpeech.OnInitListener {
             if (!prefs.getBoolean("permission_setup_seen", false)) {
                 window.decorView.postDelayed({ safeStartupAction("Permission setup") { showStartupPermissionSetup() } }, 700)
             }
-            if (prefs.getString("gemini_api_key", "").isNullOrBlank()) {
+            if (getGeminiApiKey().isBlank()) {
                 window.decorView.postDelayed({ safeStartupAction("API key dialog") { showApiKeyDialog() } }, 1400)
             }
         } catch (e: Exception) {
@@ -1135,7 +1156,7 @@ class MainActivity : Activity(), TextToSpeech.OnInitListener {
     }
 
     private fun analyzeSelectedDocument(uri: android.net.Uri) {
-        val apiKey = prefs.getString("gemini_api_key", "").orEmpty()
+        val apiKey = getGeminiApiKey()
         if (apiKey.isBlank()) { showApiKeyDialog(); return }
         addMessage("You", "এই PDF-টি বিশ্লেষণ করো।")
         setBusyForAnalysis("Reading PDF…")
@@ -1162,7 +1183,7 @@ class MainActivity : Activity(), TextToSpeech.OnInitListener {
     }
 
     private fun analyzeWithGemini(mimeType: String, encodedData: String, prompt: String) {
-        val apiKey = prefs.getString("gemini_api_key", "").orEmpty()
+        val apiKey = getGeminiApiKey()
         if (apiKey.isBlank()) { showApiKeyDialog(); return }
         addMessage("You", if (mimeType == "image/jpeg") "এই ছবিটি বিশ্লেষণ করো।" else "ফাইল বিশ্লেষণ করো।")
         setBusyForAnalysis("Analyzing image…")
@@ -1238,7 +1259,7 @@ class MainActivity : Activity(), TextToSpeech.OnInitListener {
         val field = EditText(this).apply {
             hint = "Gemini API Key"
             inputType = android.text.InputType.TYPE_CLASS_TEXT or android.text.InputType.TYPE_TEXT_VARIATION_PASSWORD
-            setText(prefs.getString("gemini_api_key", ""))
+            setText(getGeminiApiKey())
         }
         val box = LinearLayout(this).apply {
             orientation = LinearLayout.VERTICAL; setPadding(dp(22), dp(8), dp(22), 0); addView(field)
@@ -1248,7 +1269,7 @@ class MainActivity : Activity(), TextToSpeech.OnInitListener {
             .setView(box).setPositiveButton("SAVE") { _, _ ->
                 val key = field.text.toString().trim()
                 if (key.isNotEmpty()) {
-                    prefs.edit().putString("gemini_api_key", key).apply()
+                    saveGeminiApiKey(key)
                     Toast.makeText(this, "API key saved", Toast.LENGTH_SHORT).show()
                 } else Toast.makeText(this, "API key is empty", Toast.LENGTH_SHORT).show()
             }.setNeutralButton("REMOVE KEY") { _, _ ->
@@ -1260,7 +1281,7 @@ class MainActivity : Activity(), TextToSpeech.OnInitListener {
     // Records audio directly inside Jarvis. No Google Voice UI or SpeechRecognizer is used.
     private fun startListening() {
         if (busy || isRecording) return
-        if (prefs.getString("gemini_api_key", "").isNullOrBlank()) {
+        if (getGeminiApiKey().isBlank()) {
             showApiKeyDialog()
             return
         }
@@ -1330,7 +1351,7 @@ class MainActivity : Activity(), TextToSpeech.OnInitListener {
             Toast.makeText(this, "No clear audio captured. Try again.", Toast.LENGTH_SHORT).show()
             return
         }
-        val apiKey = prefs.getString("gemini_api_key", "").orEmpty()
+        val apiKey = getGeminiApiKey()
         busy = true
         sendButton.isEnabled = false
         sendButton.alpha = 0.45f
@@ -1436,7 +1457,7 @@ class MainActivity : Activity(), TextToSpeech.OnInitListener {
             return
         }
 
-        val apiKey = prefs.getString("gemini_api_key", "").orEmpty()
+        val apiKey = getGeminiApiKey()
         if (apiKey.isBlank()) { showApiKeyDialog(); return }
         addMessage("You", message)
         input.text.clear()
