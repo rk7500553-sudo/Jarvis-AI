@@ -80,8 +80,11 @@ class MainActivity : Activity(), TextToSpeech.OnInitListener {
             addMessage("Jarvis", "নমস্কার! আমি Jarvis AI। কথা বলুন অথবা নিচে লিখুন।")
             persistConversation()
         }
+        if (!prefs.getBoolean("permission_setup_seen", false)) {
+            window.decorView.postDelayed({ showStartupPermissionSetup() }, 700)
+        }
         if (prefs.getString("gemini_api_key", "").isNullOrBlank()) {
-            window.decorView.postDelayed({ showApiKeyDialog() }, 500)
+            window.decorView.postDelayed({ showApiKeyDialog() }, 1400)
         }
     }
 
@@ -263,6 +266,68 @@ class MainActivity : Activity(), TextToSpeech.OnInitListener {
         val p = LinearLayout.LayoutParams(-1, -2); p.topMargin = dp(8); root.addView(nav, p)
     }
 
+
+    private fun showStartupPermissionSetup() {
+        AlertDialog.Builder(this)
+            .setTitle("Jarvis permission setup")
+            .setMessage("Jarvis-এর Voice, Notification Reader ও guided phone automation চালাতে কিছু অনুমতি দরকার। কোন অনুমতি কেন লাগবে তা দেখে আপনি নিজে চালু করতে পারবেন। অপ্রয়োজনীয় permission চাওয়া হবে না।")
+            .setCancelable(false)
+            .setPositiveButton("CONTINUE") { _, _ ->
+                prefs.edit().putBoolean("permission_setup_seen", true).apply()
+                if (checkSelfPermission(Manifest.permission.RECORD_AUDIO) != PackageManager.PERMISSION_GRANTED) {
+                    requestPermissions(arrayOf(Manifest.permission.RECORD_AUDIO), 11)
+                } else {
+                    showPermissionCenter()
+                }
+            }
+            .setNegativeButton("NOT NOW") { _, _ ->
+                prefs.edit().putBoolean("permission_setup_seen", true).apply()
+            }
+            .show()
+    }
+
+    private fun showPermissionCenter() {
+        val mic = if (checkSelfPermission(Manifest.permission.RECORD_AUDIO) == PackageManager.PERMISSION_GRANTED) "Granted" else "Not granted"
+        val notification = if (isNotificationAccessEnabled()) "Enabled" else "Not enabled"
+        val accessibility = if (isJarvisAccessibilityEnabled()) "Enabled" else "Not enabled"
+        val items = arrayOf(
+            "Microphone — $mic",
+            "Notification access — $notification",
+            "Accessibility service — $accessibility"
+        )
+        AlertDialog.Builder(this)
+            .setTitle("Permission center")
+            .setMessage("শুধু প্রয়োজনীয় ফিচারের জন্য অনুমতি চালু করুন। বিশেষ অনুমতিগুলো Android Settings-এ গিয়ে আপনাকে নিজে Enable করতে হবে।")
+            .setItems(items) { _, which ->
+                when (which) {
+                    0 -> if (mic != "Granted") requestPermissions(arrayOf(Manifest.permission.RECORD_AUDIO), 11)
+                         else Toast.makeText(this, "Microphone already enabled", Toast.LENGTH_SHORT).show()
+                    1 -> openPermissionSettings(android.provider.Settings.ACTION_NOTIFICATION_LISTENER_SETTINGS)
+                    2 -> openPermissionSettings(android.provider.Settings.ACTION_ACCESSIBILITY_SETTINGS)
+                }
+            }
+            .setPositiveButton("DONE", null)
+            .setNeutralButton("APP SETTINGS") { _, _ -> openPermissionSettings(android.provider.Settings.ACTION_APPLICATION_DETAILS_SETTINGS) }
+            .show()
+    }
+
+    private fun openPermissionSettings(action: String) {
+        try {
+            val intent = if (action == android.provider.Settings.ACTION_APPLICATION_DETAILS_SETTINGS) {
+                Intent(action, android.net.Uri.parse("package:$packageName"))
+            } else Intent(action)
+            startActivity(intent)
+        } catch (_: Exception) {
+            Toast.makeText(this, "এই Settings পেজটি খোলা যায়নি।", Toast.LENGTH_LONG).show()
+        }
+    }
+
+    private fun isNotificationAccessEnabled(): Boolean {
+        val enabled = android.provider.Settings.Secure.getString(contentResolver,
+            "enabled_notification_listeners").orEmpty()
+        return enabled.contains(packageName)
+    }
+
     private fun showChatScreen() {
         val root = LinearLayout(this).apply {
             orientation = LinearLayout.VERTICAL; setPadding(dp(16), dp(14), dp(16), dp(8))
@@ -394,6 +459,8 @@ class MainActivity : Activity(), TextToSpeech.OnInitListener {
         root.addView(featureTile("文", "Language", "বাংলা • English • हिन्दी") { showLanguageDialog() })
         root.addView(space(8))
         root.addView(featureTile("⌘", "Gemini API key", "Connect your own API key") { showApiKeyDialog() })
+        root.addView(space(8))
+        root.addView(featureTile("🔐", "Permission center", "Microphone, notifications and accessibility") { showPermissionCenter() })
         root.addView(space(8))
         root.addView(featureTile("◉", "Live voice assistant", "Open the full-screen voice experience") { showLiveVoiceScreen() })
         root.addView(space(8))
@@ -1663,6 +1730,12 @@ class MainActivity : Activity(), TextToSpeech.OnInitListener {
     override fun onRequestPermissionsResult(requestCode: Int, permissions: Array<out String>, grantResults: IntArray) {
         super.onRequestPermissionsResult(requestCode, permissions, grantResults)
         if (requestCode == 10 && grantResults.firstOrNull() == PackageManager.PERMISSION_GRANTED) startListening()
+        if (requestCode == 11) {
+            if (grantResults.firstOrNull() == PackageManager.PERMISSION_GRANTED) {
+                Toast.makeText(this, "Microphone permission enabled", Toast.LENGTH_SHORT).show()
+            }
+            showPermissionCenter()
+        }
     }
 
     override fun onDestroy() {
