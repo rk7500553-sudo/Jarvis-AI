@@ -394,7 +394,7 @@ class MainActivity : Activity(), TextToSpeech.OnInitListener {
             "My Memory", "Search the Web", "Ask about a PDF", "Camera AI",
             "Quick Notes", "Set an Alarm / Reminder", "Open Maps", "Open YouTube",
             "Weather", "Open Calendar", "Open Calculator", "Read Notifications",
-            "WhatsApp Quick Message", "Phone Settings"
+            "WhatsApp Quick Message", "Phone Settings", "Voice Settings"
         )
         AlertDialog.Builder(this).setTitle("Jarvis Tools")
             .setItems(options) { _, which ->
@@ -413,6 +413,7 @@ class MainActivity : Activity(), TextToSpeech.OnInitListener {
                     11 -> showRecentNotifications()
                     12 -> composeWhatsAppMessage()
                     13 -> showPhoneSettings()
+                    14 -> showVoiceSettingsDialog()
                 }
             }.setNegativeButton("CLOSE", null).show()
     }
@@ -1131,7 +1132,80 @@ class MainActivity : Activity(), TextToSpeech.OnInitListener {
         }
         if (result == TextToSpeech.LANG_MISSING_DATA || result == TextToSpeech.LANG_NOT_SUPPORTED) {
             Toast.makeText(this, "এই ভাষার voice data install করুন।", Toast.LENGTH_LONG).show()
+        } else {
+            applySavedTtsVoice(locale)
         }
+    }
+
+    private fun applySavedTtsVoice(locale: Locale) {
+        if (!ttsReady) return
+        val savedName = prefs.getString("tts_voice_name", null) ?: return
+        val voice = tts.voices?.firstOrNull {
+            it.name == savedName && it.locale.language == locale.language
+        }
+        if (voice != null) tts.voice = voice
+    }
+
+    private fun showVoiceSettingsDialog() {
+        if (!ttsReady) {
+            Toast.makeText(this, "Voice engine এখনো প্রস্তুত নয়", Toast.LENGTH_SHORT).show()
+            return
+        }
+        val voices = (tts.voices ?: emptySet()).filter {
+            it.locale.language == voiceLocale.language
+        }.sortedWith(compareBy<android.speech.tts.Voice> { it.isNetworkConnectionRequired() }.thenBy { it.name })
+        if (voices.isEmpty()) {
+            AlertDialog.Builder(this).setTitle("Voice Settings")
+                .setMessage("এই ভাষার voice পাওয়া যায়নি। Android Settings > Text-to-speech থেকে voice data install করুন।")
+                .setPositiveButton("TTS SETTINGS") { _, _ ->
+                    try { startActivity(Intent("com.android.settings.TTS_SETTINGS")) }
+                    catch (_: Exception) { startActivity(Intent(android.provider.Settings.ACTION_SETTINGS)) }
+                }.setNegativeButton("CLOSE", null).show()
+            return
+        }
+        val current = prefs.getString("tts_voice_name", tts.voice?.name)
+        val selected = voices.indexOfFirst { it.name == current }.coerceAtLeast(0)
+        val labels = voices.map {
+            val quality = if (it.isNetworkConnectionRequired()) "Online" else "Offline"
+            "${it.name.substringAfterLast('-')}  •  $quality"
+        }.toTypedArray()
+        AlertDialog.Builder(this)
+            .setTitle("Choose Jarvis Voice")
+            .setSingleChoiceItems(labels, selected) { dialog, which ->
+                val voice = voices[which]
+                val result = tts.setVoice(voice)
+                if (result == TextToSpeech.SUCCESS) {
+                    prefs.edit().putString("tts_voice_name", voice.name).apply()
+                    val sample = when (voiceLocale.language) {
+                        "bn" -> "নমস্কার! আমি জার্ভিস। কীভাবে সাহায্য করতে পারি?"
+                        "hi" -> "नमस्ते! मैं जार्विस हूँ। मैं आपकी कैसे मदद कर सकता हूँ?"
+                        else -> "Hello! I am Jarvis. How can I help you?"
+                    }
+                    tts.speak(sample, TextToSpeech.QUEUE_FLUSH, null, "voice_preview")
+                    Toast.makeText(this, "Voice updated", Toast.LENGTH_SHORT).show()
+                } else {
+                    Toast.makeText(this, "এই voice চালু করা যায়নি", Toast.LENGTH_SHORT).show()
+                }
+                dialog.dismiss()
+            }
+            .setNeutralButton("SPEECH SPEED") { _, _ -> showSpeechSpeedDialog() }
+            .setNegativeButton("CLOSE", null)
+            .show()
+    }
+
+    private fun showSpeechSpeedDialog() {
+        val speeds = arrayOf("Slow", "Normal", "Fast", "Very fast")
+        val values = floatArrayOf(0.8f, 1.0f, 1.2f, 1.4f)
+        val current = prefs.getFloat("tts_speed", 1.0f)
+        val selected = values.indices.minByOrNull { kotlin.math.abs(values[it] - current) } ?: 1
+        AlertDialog.Builder(this).setTitle("Speech Speed")
+            .setSingleChoiceItems(speeds, selected) { dialog, which ->
+                tts.setSpeechRate(values[which])
+                prefs.edit().putFloat("tts_speed", values[which]).apply()
+                dialog.dismiss()
+                val sample = if (voiceLocale.language == "bn") "আমি জার্ভিস। আপনার সহকারী।" else "I am Jarvis, your assistant."
+                tts.speak(sample, TextToSpeech.QUEUE_FLUSH, null, "speed_preview")
+            }.setNegativeButton("CLOSE", null).show()
     }
 
     private fun speak(text: String) {
@@ -1154,7 +1228,7 @@ class MainActivity : Activity(), TextToSpeech.OnInitListener {
     override fun onInit(status: Int) {
         if (status == TextToSpeech.SUCCESS) {
             ttsReady = true
-            tts.setSpeechRate(1.0f)
+            tts.setSpeechRate(prefs.getFloat("tts_speed", 1.0f))
             applyTtsLanguage(voiceLocale)
             tts.setOnUtteranceProgressListener(object : UtteranceProgressListener() {
                 override fun onStart(utteranceId: String?) {}
