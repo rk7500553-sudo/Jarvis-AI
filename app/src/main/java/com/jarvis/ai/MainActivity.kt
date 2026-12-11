@@ -50,6 +50,11 @@ class MainActivity : Activity(), TextToSpeech.OnInitListener {
     private var busy = false
     private val prefs by lazy { getSharedPreferences("jarvis_settings", MODE_PRIVATE) }
 
+    companion object {
+        private const val REQUEST_PDF = 2101
+        private const val REQUEST_CAMERA = 2102
+    }
+
     private val bg = Color.rgb(5, 13, 27)
     private val panel = Color.rgb(13, 29, 48)
     private val cyan = Color.rgb(73, 213, 255)
@@ -369,12 +374,14 @@ class MainActivity : Activity(), TextToSpeech.OnInitListener {
     }
 
     private fun showToolsDialog() {
-        val options = arrayOf("My Memory", "Search the Web")
+        val options = arrayOf("My Memory", "Search the Web", "Ask about a PDF", "Camera AI")
         AlertDialog.Builder(this).setTitle("Jarvis Tools")
             .setItems(options) { _, which ->
                 when (which) {
                     0 -> showMemoryDialog()
                     1 -> launchWebSearch()
+                    2 -> openPdfPicker()
+                    3 -> openCamera()
                 }
             }.setNegativeButton("CLOSE", null).show()
     }
@@ -425,6 +432,150 @@ class MainActivity : Activity(), TextToSpeech.OnInitListener {
                     }
                 }
             }.setNegativeButton("CANCEL", null).show()
+    }
+
+
+    private fun openPdfPicker() {
+        val intent = Intent(Intent.ACTION_OPEN_DOCUMENT).apply {
+            addCategory(Intent.CATEGORY_OPENABLE)
+            type = "application/pdf"
+        }
+        try {
+            startActivityForResult(intent, REQUEST_PDF)
+        } catch (e: Exception) {
+            Toast.makeText(this, "PDF picker is unavailable: ${e.message}", Toast.LENGTH_LONG).show()
+        }
+    }
+
+    private fun openCamera() {
+        try {
+            startActivityForResult(Intent("android.media.action.IMAGE_CAPTURE"), REQUEST_CAMERA)
+        } catch (e: Exception) {
+            Toast.makeText(this, "No camera app found: ${e.message}", Toast.LENGTH_LONG).show()
+        }
+    }
+
+    @Deprecated("Use of startActivityForResult for compatibility with this project")
+    override fun onActivityResult(requestCode: Int, resultCode: Int, data: Intent?) {
+        super.onActivityResult(requestCode, resultCode, data)
+        if (resultCode != RESULT_OK || data == null) return
+        when (requestCode) {
+            REQUEST_PDF -> {
+                val uri = data.data ?: return
+                analyzeSelectedDocument(uri)
+            }
+            REQUEST_CAMERA -> {
+                val bitmap = data.extras?.get("data") as? android.graphics.Bitmap
+                if (bitmap == null) {
+                    Toast.makeText(this, "Camera did not return a photo. Please try again.", Toast.LENGTH_LONG).show()
+                    return
+                }
+                val output = java.io.ByteArrayOutputStream()
+                bitmap.compress(android.graphics.Bitmap.CompressFormat.JPEG, 85, output)
+                analyzeWithGemini("image/jpeg", Base64.encodeToString(output.toByteArray(), Base64.NO_WRAP),
+                    "Describe this photo clearly. Identify visible objects and text, and answer in the selected language.")
+            }
+        }
+    }
+
+    private fun analyzeSelectedDocument(uri: android.net.Uri) {
+        val apiKey = prefs.getString("gemini_api_key", "").orEmpty()
+        if (apiKey.isBlank()) { showApiKeyDialog(); return }
+        addMessage("You", "এই PDF-টি বিশ্লেষণ করো।")
+        setBusyForAnalysis("Reading PDF…")
+        executor.execute {
+            try {
+                val bytes = contentResolver.openInputStream(uri)?.use { it.readBytes() }
+                    ?: throw Exception("Could not open the selected PDF")
+                if (bytes.isEmpty()) throw Exception("The PDF is empty")
+                if (bytes.size > 15 * 1024 * 1024) throw Exception("PDF is larger than 15 MB. Please choose a smaller file.")
+                val prompt = "Read and analyze this PDF. Summarize its main points, explain important details, and answer in the selected language."
+                val answer = requestGeminiInline(apiKey, prompt, "application/pdf",
+                    Base64.encodeToString(bytes, Base64.NO_WRAP))
+                runOnUiThread {
+                    addMessage("Jarvis", answer)
+                    finishSending()
+                }
+            } catch (e: Exception) {
+                runOnUiThread {
+                    addMessage("Jarvis", "PDF বিশ্লেষণ করা যায়নি: ${e.message ?: "Unknown error"}")
+                    finishSending()
+                }
+            }
+        }
+    }
+
+    private fun analyzeWithGemini(mimeType: String, encodedData: String, prompt: String) {
+        val apiKey = prefs.getString("gemini_api_key", "").orEmpty()
+        if (apiKey.isBlank()) { showApiKeyDialog(); return }
+        addMessage("You", if (mimeType == "image/jpeg") "এই ছবিটি বিশ্লেষণ করো।" else "ফাইল বিশ্লেষণ করো।")
+        setBusyForAnalysis("Analyzing image…")
+        executor.execute {
+            try {
+                val answer = requestGeminiInline(apiKey, prompt, mimeType, encodedData)
+                runOnUiThread {
+                    addMessage("Jarvis", answer)
+                    finishSending()
+                }
+            } catch (e: Exception) {
+                runOnUiThread {
+                    addMessage("Jarvis", "ছবি বিশ্লেষণ করা যায়নি: ${e.message ?: "Unknown error"}")
+                    finishSending()
+                }
+            }
+        }
+    }
+
+    private fun setBusyForAnalysis(status: String) {
+        busy = true
+        sendButton.isEnabled = false
+        sendButton.alpha = 0.45f
+        statusText.text = status
+    }
+
+    private fun requestGeminiInline(apiKey: String, prompt: String, mimeType: String, encodedData: String): String {
+        val languageInstruction = when (languageCode) {
+            "en-US" -> "Reply in English."
+            "hi-IN" -> "Reply in Hindi."
+            else -> "বাংলায় উত্তর দাও।"
+        }
+        val parts = JSONArray()
+            .put(JSONObject().put("text", "$prompt $languageInstruction"))
+            .put(JSONObject().put("inlineData", JSONObject()
+                .put("mimeType", mimeType)
+                .put("data", encodedData)))
+        val body = JSONObject().put("contents", JSONArray().put(
+            JSONObject().put("role", "user").put("parts", parts)
+        )).put("generationConfig", JSONObject().put("temperature", 0.4).put("maxOutputTokens", 2048))
+        val connection = (URL("https://generativelanguage.googleapis.com/v1beta/models/gemini-3.5-flash-lite:generateContent").openConnection() as HttpURLConnection).apply {
+            requestMethod = "POST"
+            connectTimeout = 20000
+            readTimeout = 120000
+            doOutput = true
+            setRequestProperty("Content-Type", "application/json; charset=UTF-8")
+            setRequestProperty("x-goog-api-key", apiKey)
+        }
+        try {
+            connection.outputStream.use { it.write(body.toString().toByteArray(Charsets.UTF_8)) }
+            val status = connection.responseCode
+            val stream = if (status in 200..299) connection.inputStream else connection.errorStream
+            val responseText = stream.bufferedReader(Charsets.UTF_8).use { it.readText() }
+            if (status !in 200..299) {
+                val detail = try { JSONObject(responseText).optJSONObject("error")?.optString("message") } catch (_: Exception) { null }
+                throw Exception("HTTP $status: ${detail ?: responseText.take(220)}")
+            }
+            val responseParts = JSONObject(responseText).optJSONArray("candidates")?.optJSONObject(0)
+                ?.optJSONObject("content")?.optJSONArray("parts")
+            val answer = buildString {
+                if (responseParts != null) for (i in 0 until responseParts.length()) {
+                    append(responseParts.optJSONObject(i)?.optString("text").orEmpty())
+                }
+            }.trim()
+            if (answer.isBlank()) throw Exception("Gemini returned an empty response")
+            return answer
+        } finally {
+            connection.disconnect()
+        }
     }
 
     private fun showApiKeyDialog() {
