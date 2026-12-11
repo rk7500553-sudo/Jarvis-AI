@@ -27,6 +27,8 @@ class MainActivity : Activity(), TextToSpeech.OnInitListener {
     private lateinit var scroll: ScrollView
     private lateinit var sendButton: Button
     private lateinit var tts: TextToSpeech
+    private var ttsReady = false
+    private var pendingSpeech: String? = null
     private var recognizer: SpeechRecognizer? = null
     private val executor: ExecutorService = Executors.newSingleThreadExecutor()
     private val history = JSONArray()
@@ -84,7 +86,7 @@ class MainActivity : Activity(), TextToSpeech.OnInitListener {
             text = label
             setOnClickListener {
                 languageCode = code; voiceLocale = locale
-                if (::tts.isInitialized) tts.language = locale
+                if (ttsReady) applyTtsLanguage(locale)
                 Toast.makeText(this@MainActivity, "$label selected", Toast.LENGTH_SHORT).show()
             }
         }, LinearLayout.LayoutParams(0, -2, 1f))
@@ -214,11 +216,42 @@ class MainActivity : Activity(), TextToSpeech.OnInitListener {
         return text
     }
 
+    private fun applyTtsLanguage(locale: Locale) {
+        if (!::tts.isInitialized || !ttsReady) return
+        var result = tts.setLanguage(locale)
+        if (result == TextToSpeech.LANG_MISSING_DATA || result == TextToSpeech.LANG_NOT_SUPPORTED) {
+            if (locale.language == "bn") result = tts.setLanguage(Locale("bn"))
+        }
+        if (result == TextToSpeech.LANG_MISSING_DATA || result == TextToSpeech.LANG_NOT_SUPPORTED) {
+            Toast.makeText(this, "এই ভাষার voice data নেই। Google Speech Services থেকে Bengali voice data install করুন।", Toast.LENGTH_LONG).show()
+        }
+    }
+
     private fun speak(text: String) {
-        if (::tts.isInitialized) tts.speak(text, TextToSpeech.QUEUE_FLUSH, null, "jarvis_reply")
+        if (!::tts.isInitialized) return
+        if (!ttsReady) {
+            pendingSpeech = text
+            return
+        }
+        val result = tts.speak(text, TextToSpeech.QUEUE_FLUSH, null, "jarvis_reply")
+        if (result == TextToSpeech.ERROR) {
+            Toast.makeText(this, "Voice চালু করা যায়নি। ফোনের Text-to-speech settings পরীক্ষা করুন।", Toast.LENGTH_LONG).show()
+        }
     }
     private fun finishSending() { sendButton.isEnabled = true; sendButton.text = "SEND" }
-    override fun onInit(status: Int) { if (status == TextToSpeech.SUCCESS) tts.language = voiceLocale }
+    override fun onInit(status: Int) {
+        if (status == TextToSpeech.SUCCESS) {
+            ttsReady = true
+            tts.setSpeechRate(1.0f)
+            applyTtsLanguage(voiceLocale)
+            pendingSpeech?.let {
+                pendingSpeech = null
+                speak(it)
+            }
+        } else {
+            Toast.makeText(this, "Text-to-Speech engine চালু হয়নি। Google Speech Services install/enable করুন।", Toast.LENGTH_LONG).show()
+        }
+    }
     override fun onRequestPermissionsResult(requestCode: Int, permissions: Array<out String>, grantResults: IntArray) {
         super.onRequestPermissionsResult(requestCode, permissions, grantResults)
         if (requestCode == 10 && grantResults.firstOrNull() == PackageManager.PERMISSION_GRANTED) startListening()
