@@ -975,6 +975,18 @@ class MainActivity : Activity(), TextToSpeech.OnInitListener {
         if (busy) return
         val message = input.text.toString().trim()
         if (message.isEmpty()) return
+
+        val localCommand = com.jarvis.ai.offline.OfflineParser.parse(message)
+        if (localCommand != null) {
+            addMessage("You", message)
+            input.text.clear()
+            val answer = runOfflineCommand(localCommand)
+            addMessage("Jarvis", answer)
+            statusText.text = "Offline • Ready"
+            if (voiceReplies) speak(answer)
+            return
+        }
+
         val apiKey = prefs.getString("gemini_api_key", "").orEmpty()
         if (apiKey.isBlank()) { showApiKeyDialog(); return }
         addMessage("You", message)
@@ -1003,6 +1015,64 @@ class MainActivity : Activity(), TextToSpeech.OnInitListener {
                     finishSending()
                 }
             }
+        }
+    }
+
+
+    /** Executes only deterministic, local commands. No user text is sent to Gemini here. */
+    private fun runOfflineCommand(command: com.jarvis.ai.offline.OfflineCommand): String {
+        return try {
+            when (command) {
+                com.jarvis.ai.offline.OfflineCommand.Time ->
+                    "এখন সময় " + java.time.LocalTime.now().format(
+                        java.time.format.DateTimeFormatter.ofPattern("h:mm a", voiceLocale)
+                    ) + "।"
+                com.jarvis.ai.offline.OfflineCommand.Date ->
+                    "আজ " + java.time.LocalDate.now().format(
+                        java.time.format.DateTimeFormatter.ofPattern("EEEE, d MMMM yyyy", voiceLocale)
+                    ) + "।"
+                is com.jarvis.ai.offline.OfflineCommand.Calculate -> {
+                    val value = com.jarvis.ai.offline.SafeCalculator.evaluate(command.expression)
+                    if (value == null) "হিসাবটি করা যায়নি। Expression পরীক্ষা করুন।"
+                    else command.expression + " = " + com.jarvis.ai.offline.SafeCalculator.format(value)
+                }
+                is com.jarvis.ai.offline.OfflineCommand.OpenSettings -> {
+                    val action = when (command.target) {
+                        "wifi" -> android.provider.Settings.ACTION_WIFI_SETTINGS
+                        "bluetooth" -> android.provider.Settings.ACTION_BLUETOOTH_SETTINGS
+                        else -> android.provider.Settings.ACTION_SETTINGS
+                    }
+                    startActivity(Intent(action))
+                    "ফোনের " + command.target + " settings খুলছি।"
+                }
+                is com.jarvis.ai.offline.OfflineCommand.Search -> {
+                    val base = if (command.youtube)
+                        "https://www.youtube.com/results?search_query="
+                    else "https://www.google.com/search?q="
+                    startActivity(Intent(Intent.ACTION_VIEW,
+                        android.net.Uri.parse(base + android.net.Uri.encode(command.query))))
+                    if (command.youtube) "YouTube-এ " + command.query + " খুঁজছি।"
+                    else "ওয়েবে " + command.query + " খুঁজছি।"
+                }
+                is com.jarvis.ai.offline.OfflineCommand.OpenApp -> {
+                    val wanted = command.name.lowercase(java.util.Locale.ROOT)
+                    val match = packageManager.getInstalledApplications(0).firstOrNull { app ->
+                        val label = packageManager.getApplicationLabel(app).toString()
+                            .lowercase(java.util.Locale.ROOT)
+                        label == wanted || label.contains(wanted)
+                    }
+                    val launch = match?.let { packageManager.getLaunchIntentForPackage(it.packageName) }
+                    if (launch == null) "আপনার ফোনে " + command.name + " app খুঁজে পাইনি।"
+                    else {
+                        startActivity(launch)
+                        command.name + " app খুলছি।"
+                    }
+                }
+                com.jarvis.ai.offline.OfflineCommand.MultiStepUnsupported ->
+                    "একাধিক ধাপের command এখনো চালু হয়নি। আপাতত একবারে একটি কাজ বলুন।"
+            }
+        } catch (e: Exception) {
+            "এই কাজটি করা যায়নি: " + (e.message ?: "ফোনের অনুমতি বা অ্যাপ পরীক্ষা করুন")
         }
     }
 
