@@ -772,7 +772,11 @@ class MainActivity : Activity(), TextToSpeech.OnInitListener {
         chat.addView(wrap, LinearLayout.LayoutParams(-1, -2).apply {
             bottomMargin = dp(13)
         })
-        scroll.post { scroll.fullScroll(View.FOCUS_DOWN) }
+        // The home screen can add the welcome message before the chat screen creates its ScrollView.
+        // Only request auto-scroll after the chat UI has initialized it.
+        if (::scroll.isInitialized) {
+            scroll.post { scroll.fullScroll(View.FOCUS_DOWN) }
+        }
         return bubble
     }
 
