@@ -313,19 +313,69 @@ class MainActivity : Activity(), TextToSpeech.OnInitListener {
             orientation = LinearLayout.VERTICAL; setPadding(dp(18), dp(14), dp(18), dp(8))
             background = gradient(Color.rgb(5, 10, 28), Color.rgb(12, 20, 48), 0)
         }
-        root.addView(TextView(this).apply { text = "Explore tools"; textSize = 25f; typeface = Typeface.DEFAULT_BOLD; setTextColor(Color.WHITE) })
-        root.addView(TextView(this).apply { text = "Everything you need, neatly organized."; textSize = 11f; setTextColor(Color.rgb(129, 157, 196)); setPadding(0, dp(4), 0, dp(10)) })
+        root.addView(TextView(this).apply { text = "Jarvis Control Center"; textSize = 25f; typeface = Typeface.DEFAULT_BOLD; setTextColor(Color.WHITE) })
+        root.addView(TextView(this).apply { text = "AI tools, phone controls and daily routines."; textSize = 11f; setTextColor(Color.rgb(129, 157, 196)); setPadding(0, dp(4), 0, dp(10)) })
         val sc = ScrollView(this); val list = LinearLayout(this).apply { orientation = LinearLayout.VERTICAL }
-        list.addView(sectionHeading("AI & PRODUCTIVITY", "Work smarter"))
+        list.addView(sectionHeading("AI & UNDERSTANDING", "See, search and create"))
         list.addView(featureTile("⌕", "Web search", "Search the web with Jarvis") { launchWebSearch() })
         list.addView(space(8)); list.addView(featureTile("▤", "PDF analyzer", "Ask questions about a document") { openPdfPicker() })
-        list.addView(space(8)); list.addView(featureTile("◎", "AI camera", "Understand images around you") { openCamera() })
-        list.addView(space(8)); list.addView(featureTile("✎", "Quick notes", "Create and manage notes") { showNotesDialog() })
-        list.addView(sectionHeading("PHONE & DAILY LIFE", "Your phone, connected"))
-        list.addView(featureTile("◷", "Alarms, Maps, YouTube", "Open daily tools and services") { showToolsDialog() })
-        list.addView(space(8)); list.addView(featureTile("▣", "Calendar & calculator", "Daily utilities") { showToolsDialog() })
+        list.addView(space(8)); list.addView(featureTile("◎", "Live camera • Screen understanding", "Ask Jarvis what your camera sees") { openCamera() })
+        list.addView(space(8)); list.addView(featureTile("✎", "Whiteboard & quick notes", "Save ideas and notes") { showNotesDialog() })
+        list.addView(space(8)); list.addView(featureTile("◷", "Memory & chat history", "Review saved memory and conversations") { showMemoryDialog() })
+        list.addView(sectionHeading("PHONE CONTROL", "Open Android's secure controls"))
+        list.addView(featureTile("⌁", "Bluetooth & connections", "Open Bluetooth and connection settings") { openSystemSettings(android.provider.Settings.ACTION_BLUETOOTH_SETTINGS) })
+        list.addView(space(8)); list.addView(featureTile("☼", "Brightness & display", "Adjust brightness, screen timeout and display") { openSystemSettings(android.provider.Settings.ACTION_DISPLAY_SETTINGS) })
+        list.addView(space(8)); list.addView(featureTile("▣", "Torch & quick settings", "Open Android quick settings for flashlight and toggles") { openSystemSettings("android.settings.panel.action.INTERNET_CONNECTIVITY") })
+        list.addView(space(8)); list.addView(featureTile("▦", "Installed apps", "Open Android app settings") { openSystemSettings(android.provider.Settings.ACTION_MANAGE_APPLICATIONS_SETTINGS) })
+        list.addView(sectionHeading("CALLS & MESSAGES", "You stay in control"))
+        list.addView(featureTile("◉", "Recent notifications", "Read notifications after you enable access") { showRecentNotifications() })
+        list.addView(space(8)); list.addView(featureTile("✉", "WhatsApp message", "Prepare a message; you review and send it") { composeWhatsAppMessage() })
+        list.addView(space(8)); list.addView(featureTile("☎", "Call assistant", "Choose a contact and confirm before calling") { startActivity(Intent(Intent.ACTION_DIAL)) })
+        list.addView(sectionHeading("DAILY ROUTINES", "Make everyday tasks easier"))
+        list.addView(featureTile("⏰", "Reminders, alarms & timer", "Create alarms and timed reminders") { showToolsDialog() })
+        list.addView(space(8)); list.addView(featureTile("▶", "YouTube music & video", "Search YouTube and choose what to play") { launchYouTubeSearch() })
+        list.addView(space(8)); list.addView(featureTile("☀", "Good morning routine", "Open calendar, weather and daily briefing tools") { runMorningRoutine() })
         sc.addView(list); root.addView(sc, LinearLayout.LayoutParams(-1, 0, 1f))
         addBottomNavigation(root, "tools"); setContentView(root)
+    }
+
+    private fun openSystemSettings(action: String) {
+        try { startActivity(Intent(action)) }
+        catch (_: Exception) {
+            try { startActivity(Intent(android.provider.Settings.ACTION_SETTINGS)) }
+            catch (_: Exception) { Toast.makeText(this, "এই সেটিংস খোলা যায়নি", Toast.LENGTH_SHORT).show() }
+        }
+    }
+
+    private fun launchYouTubeSearch() {
+        val edit = EditText(this).apply { hint = "গান বা ভিডিওর নাম লিখুন" }
+        AlertDialog.Builder(this).setTitle("YouTube search").setView(edit)
+            .setPositiveButton("SEARCH") { _, _ ->
+                val query = edit.text.toString().trim()
+                if (query.isNotEmpty()) {
+                    val uri = android.net.Uri.parse("https://www.youtube.com/results?search_query=" + android.net.Uri.encode(query))
+                    try { startActivity(Intent(Intent.ACTION_VIEW, uri)) }
+                    catch (_: Exception) { Toast.makeText(this, "YouTube খোলা যায়নি", Toast.LENGTH_SHORT).show() }
+                }
+            }.setNegativeButton("CANCEL", null).show()
+    }
+
+    private fun runMorningRoutine() {
+        val options = arrayOf("Calendar", "Weather", "Clock / alarms", "Open all available")
+        AlertDialog.Builder(this).setTitle("Good morning routine")
+            .setItems(options) { _, which ->
+                try {
+                    when (which) {
+                        0 -> startActivity(Intent(Intent.ACTION_MAIN).addCategory(Intent.CATEGORY_APP_CALENDAR))
+                        1 -> startActivity(Intent(Intent.ACTION_VIEW, android.net.Uri.parse("https://www.google.com/search?q=weather")))
+                        2 -> startActivity(Intent(android.provider.AlarmClock.ACTION_SHOW_ALARMS))
+                        else -> {
+                            startActivity(Intent(Intent.ACTION_MAIN).addCategory(Intent.CATEGORY_APP_CALENDAR))
+                            startActivity(Intent(Intent.ACTION_VIEW, android.net.Uri.parse("https://www.google.com/search?q=weather")))
+                        }
+                    }
+                } catch (_: Exception) { Toast.makeText(this, "এই অ্যাপটি পাওয়া যায়নি", Toast.LENGTH_SHORT).show() }
+            }.setNegativeButton("CLOSE", null).show()
     }
 
     private fun showProfileScreen() {
