@@ -9,8 +9,10 @@ import org.json.JSONObject
 /** Best-effort guided Facebook draft helper. It never selects a person or publishes. */
 class JarvisAutomationService : AccessibilityService() {
     private val prefs by lazy { getSharedPreferences("jarvis_automation", MODE_PRIVATE) }
+    private val phoneAutomation by lazy { PhoneAutomationEngine(this) }
 
     override fun onAccessibilityEvent(event: AccessibilityEvent?) {
+        phoneAutomation.onAccessibilityEvent(event)
         if (event == null || event.packageName?.toString() != "com.facebook.katana") return
         val task = try { JSONObject(prefs.getString("social_task", null) ?: return) } catch (_: Exception) { return }
         val root = rootInActiveWindow ?: return
